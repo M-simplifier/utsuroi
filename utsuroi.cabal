@@ -75,6 +75,7 @@ library
     Utsuroi.Phenomena.Examples
     Utsuroi.Clock
     Utsuroi.Geometry
+    Utsuroi.Polytope
     Utsuroi.Json
   other-modules: Utsuroi.Json.Value Utsuroi.Spatial
 
