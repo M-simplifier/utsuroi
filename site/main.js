@@ -21,6 +21,7 @@ function playLabel(s){
   s.p.textContent=s.playing ? 'Ⅱ' : '▶';
 }
 function syncForm() {
+  $('#petals').href='studio/index.html?study=petals&lang='+(ja?'ja':'en');
   for(const link of all('.open')) link.href='studio/index.html?lang='+(ja?'ja':'en')+'&form='+score.form;
   for(const b of all('[data-form]')) b.setAttribute('aria-pressed',String(score.form===b.dataset.form));
 }
@@ -73,16 +74,24 @@ for (const el of all('[data-at]')) el.onclick=()=>{
 };
 function sceneName(){
   for(const el of all('[data-scene]')) el.setAttribute('aria-pressed',String(el.dataset.scene===name));
-  const fishOn=name==='scaleWake';
-  for(const id of ['wakeHeading','wakeCopy']){
+  fish.range.max=globalThis.plates.scenes[name].duration;
+  const tide=name==='tideThreads';
+  $('#wakeSource').href='https://github.com/M-simplifier/utsuroi/blob/main/'+(tide?'examples/Flow.hs':'src/Utsuroi/Phenomena/Examples.hs');
+  if(tide){
+    $('#wakeHeading').textContent=ja?'潮の糸をたどる。':'Follow a thread of water.';
+    $('#wakeCopy').textContent=ja?'水色の糸がうねり、折り返します。そこへ珊瑚色の火の粉をひとつまみ。二つの渦が、粒を違う高さまで運びます。':'A turquoise thread bends back on itself. Into it falls a pinch of coral. Two vortices lift the grains to different heights.';
+    $('#wakeNote').textContent=ja?'流れの中の小さな水の塊は、引き伸ばされても体積を保ちます。そんな速度の場を、ベクトルポテンシャルの回転からつくりました。':'A small parcel of water stretches but keeps its volume. Taking the curl of a vector potential gives the velocity field this property.';
+    return;
+  }
+  for(const id of ['wakeHeading','wakeCopy','wakeNote']){
     const [el,en,jp]=texts.find(([elem])=>elem.id===id);
-    el.textContent=fishOn?(ja?jp:en):id==='wakeHeading'?
+    el.textContent=name==='scaleWake'||id==='wakeNote'?(ja?jp:en):id==='wakeHeading'?
       (ja?'種が空にほどける。':'A lantern comes apart.'):
       (ja?'小さな灯りが上昇し、先端から種が順に離れます。時間を戻すと、ひと粒ずつ親に帰っていきます。':'As the lantern rises, its tips cast off their seeds. Scrub back to see each one find its parent.');
   }
 }
 for(const el of all('[data-scene]')) el.onclick=()=>{
-  name=el.dataset.scene;fish.t=name==='scaleWake'?3.38:2.50;fish.dirty=true;sceneName()
+  name=el.dataset.scene;fish.t=({scaleWake:3.38,seedLanterns:2.5,tideThreads:3.75})[name];fish.dirty=true;sceneName()
 };
 let drag;
 hero.c.onpointerdown=e=>{drag=[e.clientX,e.clientY,azimuth,elevation];hero.c.setPointerCapture(e.pointerId)};
@@ -236,6 +245,30 @@ dive.draw=(ctx,w,h,t)=>{
     dot(ctx,x,y,r*unit*z,col)
   }
 };
+const streams=globalThis.plates.scenes.tideThreads.frames.map(row=>new Map(row.map(b=>[b[0],b])));
+function thread(ctx,w,h,live,ix,f){
+  const unit=Math.min(w/12.75,h/6.25);
+  const point=b=>[w*.5+(b[1]-.55)*unit,h*.5-(b[2]-.95)*unit];
+  ctx.lineCap='round';
+  for(const grain of live){
+    const [id,,,,r,g,b,rad,alpha,glow]=grain,col=[r,g,b].map(Math.round).join(',');
+    const size=Math.max(.8,rad*unit),spot=point(grain);
+    let last=spot;
+    for(let j=0;j<13&&ix>=j;j++){
+      const prev=streams[ix-j].get(id);
+      if(!prev)break;
+      const xy=point(prev),strength=1-(j+f)/13;
+      ctx.globalAlpha=strength*strength*.77*prev[8]*alpha;
+      line(ctx,[last,xy],'rgb('+col+')',Math.max(.5,size*(.26+.65*strength)));
+      last=xy;
+    }
+    ctx.globalAlpha=Math.min(1,glow*.78)*alpha;
+    flare(ctx,...spot,6*size,r>b?'255,119,72':'58,221,224');
+    ctx.globalAlpha=alpha;
+    dot(ctx,...spot,size,'rgb('+col+')');
+    dot(ctx,...spot,.38*size,'#fff6d8');
+  }
+}
 fish.draw=(ctx,w,h,t)=>{
   const scene=globalThis.plates.scenes[name],fi=t/scene.duration*(scene.frames.length-1);
   const ix=Math.floor(fi),f=fi-ix,cur=scene.frames[ix],later=new Map((scene.frames[ix+1]||cur).map(v=>[v[0],v]));
@@ -250,6 +283,7 @@ fish.draw=(ctx,w,h,t)=>{
   }
   const live=cur.map(a=>{const b=later.get(a[0])||a;return a.map((x,i)=>x+(b[i]-x)*f)});
   live.sort((a,b)=>a[3]-b[3]);
+  if(name==='tideThreads')return thread(ctx,w,h,live,ix,f);
   for(const [id,px,py,,r,g,b,rad,alpha,glow] of live) {
     const x=w*.5+(px+(swimming?.35:0))*unit,y=h*.5-(py-(swimming?.4:0))*unit;
     const col=[r,g,b].map(Math.round).join(','),size=rad*unit;

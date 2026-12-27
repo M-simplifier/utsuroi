@@ -17,7 +17,13 @@ main = do
         , beads = 256
         , pins = [(Key i j, 0.625) | i <- [0 .. 255], j <- [0 .. 255]]
         }
-  forM_ (presets <> map edited presets <> [allPins]) $ \score ->
+      allStrands = bloom
+        { strands = 65536
+        , beads = 1
+        , offsets = [(i, -1.7976931348623157e-308) | i <- [0 .. 65535]]
+        , pins = [(Key i 0, -1.7976931348623157e-308) | i <- [0 .. 65535]]
+        }
+  forM_ (presets <> map edited presets <> [allPins, allStrands]) $ \score ->
     assert "canonical score round-trip" (decodeScore (encodeScore score) == Right score)
   assert "required form selects the defaults" (decodeScore "{\"form\":\"orbit\"}" == Right orbit)
   assert "decimal and exponent integer syntax are exact"
@@ -73,6 +79,7 @@ invalidScores =
   , ("fractional index near an integer", "{\"form\":\"helix\",\"beads\":2.00000000000000001}")
   , ("huge positive exponent", "{\"form\":\"helix\",\"phase\":1e99999999999999999999}")
   , ("too many beads", "{\"form\":\"helix\",\"strands\":256,\"beads\":2048}")
+  , ("too many strands", "{\"form\":\"helix\",\"strands\":65537,\"beads\":1}")
   , ("bad pin tuple length", "{\"form\":\"helix\",\"pins\":[[1,0]]}")
   , ("out-of-range key", "{\"form\":\"helix\",\"pins\":[[2,0,0.2]]}")
   , ("duplicate pins", "{\"form\":\"helix\",\"pins\":[[0,1,0.2],[0,1,0.3]]}")

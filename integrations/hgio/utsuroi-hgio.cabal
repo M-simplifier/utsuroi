@@ -1,6 +1,6 @@
 cabal-version: 3.0
 name: utsuroi-hgio
-version: 0.1.0.0
+version: 0.2.0.0
 synopsis: A Vulkan moving sculpture and rendering adapter for Utsuroi Score
 description: Render Utsuroi Score beads as instanced spheres with Haskell Game IO
     on Windows. Explore an animated sculpture or capture the same frame to PNG.
@@ -18,7 +18,7 @@ common checked
     build-depends:
       base >= 4.18 && < 4.23,
       haskell-game-io:{core, graphics} == 0.4.1.0,
-      utsuroi == 0.1.0.0
+      utsuroi == 0.2.0.0
   else
     buildable: False
 

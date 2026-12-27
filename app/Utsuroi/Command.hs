@@ -7,11 +7,16 @@ module Utsuroi.Command
   , runnerFromJson
   , sweepOptionsFromJson
   , searchFromJson
+  , retimingFromJson
+  , retimingPathLimit
+  , retimingEditLimit
+  , retimingDeltaLimit
   , eventNames
   ) where
 
 import Control.Monad (unless, when)
 import Data.Bifunctor (first)
+import Data.IntSet qualified as IntSet
 import Data.Text (Text)
 import Data.Text qualified as T
 import Utsuroi
@@ -20,6 +25,7 @@ import Utsuroi.Json
 import Utsuroi.Passage qualified as Passage
 import Utsuroi.Phenomena qualified as P
 import Utsuroi.Phenomena.Examples qualified as Examples
+import Utsuroi.Retiming qualified as R
 
 data Command
   = Preset Text
@@ -32,6 +38,7 @@ data Command
   | Sweep Score RunnerPath SweepOptions
   | Search Score RunnerPath SweepOptions [Timing]
   | Windows Score RunnerPath SweepOptions Beat Beat Int
+  | Retime Score SweepOptions R.RetimingRequest
 
 data Scope = LocalCommand | McpTool
 
@@ -98,6 +105,9 @@ execute scope (Windows score path options from to depth) = do
   checkWork scope score path options (2 ^ (depth + 1) - 1)
   bands <- Passage.timingWindows options score path Passage.GlobalPhase from to depth
   pure (Object [("bands", Array (map bandToJson bands))])
+execute scope (Retime score options request) = do
+  checkRetimingWork scope score options request
+  retimingResultToJson <$> first retimingError (R.retime options score request)
 
 lookupSelected :: Pattern -> Key -> Beat -> Either String Bead
 lookupSelected pattern' selectedKey beat = case lookupBead pattern' selectedKey beat of
@@ -179,6 +189,25 @@ searchFromJson label fields = do
   candidates <- required label "candidates" fields (boundedArray candidateLimit timingFromJson)
   pure (path, options, candidates)
 
+retimingFromJson :: String -> [(Text, Json)] -> Either String (SweepOptions, R.RetimingRequest)
+retimingFromJson label fields = do
+  paths <- required label "paths" fields (boundedArray retimingPathLimit runnerFromJson)
+  edits <- required label "edits" fields (boundedArray retimingEditLimit strandEditsFromJson)
+  protected <- optional label "protected" fields (boundedArray 65536 asInt) []
+  options <- optional label "options" fields sweepOptionsFromJson defaultSweepOptions
+  pure (options, R.RetimingRequest paths edits protected)
+
+strandEditsFromJson :: String -> Json -> Either String R.StrandEdits
+strandEditsFromJson label input = do
+  fields <- closedObject label ["strand", "deltas"] input
+  R.StrandEdits <$> required label "strand" fields asInt
+    <*> required label "deltas" fields (boundedArray retimingDeltaLimit asDouble)
+
+retimingPathLimit, retimingEditLimit, retimingDeltaLimit :: Int
+retimingPathLimit = 16
+retimingEditLimit = 256
+retimingDeltaLimit = 32
+
 timingFromJson :: String -> Json -> Either String Timing
 timingFromJson label input = do
   fields <- closedObject label ["phase", "offsets"] input
@@ -191,19 +220,46 @@ waypointLimit = 1024
 -- Each interval can test a full frame multiple times. Bound the worst-case
 -- work before testing an untrusted scene, even if the query would exit early.
 checkWork :: Scope -> Score -> RunnerPath -> SweepOptions -> Int -> Either String ()
-checkWork scope score path options candidates = do
+checkWork scope score path options candidates =
+  checkWorkLimit scope options (toInteger candidates * sweepWork options (scoreBeadCount score) path)
+
+scoreBeadCount :: Score -> Integer
+scoreBeadCount score = toInteger (strands score) * toInteger (beads score)
+
+sweepWork :: SweepOptions -> Integer -> RunnerPath -> Integer
+sweepWork options beadCount path =
   let splitCount = toInteger (sweepMaxSplits options)
       segmentCount = toInteger (max 1 (length (runnerWaypoints path) - 1))
-      frameBudget = 2 * segmentCount + 3 * splitCount
-      witnessBudget = segmentCount + 2 * splitCount
-      beadCount = toInteger (strands score) * toInteger (beads score)
-      work = toInteger candidates * (frameBudget * beadCount + witnessBudget)
+  in (2 * segmentCount + 3 * splitCount) * beadCount + segmentCount + 2 * splitCount
+
+checkWorkLimit :: Scope -> SweepOptions -> Integer -> Either String ()
+checkWorkLimit scope options work = do
+  let splitCount = sweepMaxSplits options
       workLimit = case scope of
         LocalCommand -> 50000000
         McpTool -> 5000000
   unless (splitCount >= 0 && splitCount <= 10000) (Left "maxSplits must be in 0..10000")
   when (work > workLimit)
-    (Left ("sweep work exceeds " <> show workLimit <> " bead evaluations; reduce maxSplits, scene size, candidates or depth"))
+    (Left ("sweep work exceeds the budget of " <> show workLimit <> "; reduce maxSplits or the search size"))
+
+checkRetimingWork :: Scope -> Score -> SweepOptions -> R.RetimingRequest -> Either String ()
+checkRetimingWork scope score options request = do
+  when (null paths) (Left "paths must contain at least one runner path")
+  checkWorkLimit scope options (setupWork + sum (map workForPath paths))
+ where
+  paths = R.retimingPaths request
+  protected = IntSet.fromList (R.retimingProtected request)
+  extraTrials = sum
+    [ toInteger (length (R.editDeltas edit))
+    | edit <- R.retimingEdits request
+    , not (IntSet.member (R.editStrand edit) protected)
+    ]
+  strandTrials = toInteger (strands score) + extraTrials
+  -- The baseline and final score each compile once. Scoped sweeps share the
+  -- baseline pattern. Applying the chosen delays also scans the edits once.
+  setupWork = 3 * (toInteger (strands score) + toInteger (length (offsets score)) + toInteger (length (pins score)))
+  workForPath path = 2 * sweepWork options (scoreBeadCount score) path
+    + strandTrials * sweepWork options (toInteger (beads score)) path
 
 clearanceError :: ClearanceError -> String
 clearanceError err = case err of
@@ -215,10 +271,24 @@ clearanceError err = case err of
   InvalidSweepMargin -> "sweep margin must be finite and nonnegative"
   InvalidSweepTolerance -> "sweep tolerance must be finite and nonnegative"
   InvalidSweepBudget -> "sweep split budget must be nonnegative"
+  InvalidSweepStrand i -> "strand " <> show i <> " is outside the score's range"
+  InvalidSweepStrandDelay i -> "invalid delay for strand " <> show i
   EmptyTimingCandidates -> "at least one timing candidate is required"
   InvalidTiming i message -> "candidates[" <> show i <> "]: " <> message
   InconsistentScoreSample -> "the sweep received inconsistent bead keys from the score"
   EvaluationOutOfRange -> "the sweep exceeded the supported floating-point range"
+
+retimingError :: R.RetimingError -> String
+retimingError err = case err of
+  R.EmptyRetimingPaths -> "paths must contain at least one runner path"
+  R.InvalidRetimingScore message -> "score: " <> message
+  R.InvalidEditableStrand i -> "editable strand " <> show i <> " is outside the score's range"
+  R.InvalidProtectedStrand i -> "protected strand " <> show i <> " is outside the score's range"
+  R.DuplicateEditableStrand i -> "duplicate editable strand " <> show i
+  R.DuplicateProtectedStrand i -> "duplicate protected strand " <> show i
+  R.InvalidStrandDelta i j -> "strand " <> show i <> " delta " <> show j <> " gives a delay outside [-1000000, 1000000] beats"
+  R.RetimingSweepError selected route cause ->
+    "paths[" <> show route <> "]" <> maybe "" (\i -> ", strand " <> show i) selected <> ": " <> clearanceError cause
 
 sweepResultToJson :: ClearanceResult -> Json
 sweepResultToJson result = Object
@@ -260,3 +330,39 @@ timingResultToJson result = Object
   ]
  where
   choice = timingChoice result
+
+retimingResultToJson :: R.RetimingResult -> Json
+retimingResultToJson result = Object
+  [ ("status", String status)
+  , ("baseline", Array (map sweepResultToJson (R.retimingBaseline result)))
+  , ("strands", Array (map reportToJson (R.retimingStrands result)))
+  , ("plan", maybe Null planToJson (R.retimingPlan result))
+  , ("verification", maybe Null (Array . map sweepResultToJson) (R.retimingVerification result))
+  ]
+ where
+  status = case R.retimingStatus result of
+    R.AlreadyClear -> "already-clear"
+    R.Retimed -> "retimed"
+    R.Impossible -> "impossible"
+    R.Indeterminate -> "indeterminate"
+
+  reportToJson report = Object
+    [ ("strand", integral (R.reportStrand report))
+    , ("editable", Boolean (R.reportEditable report))
+    , ("trials", Array (map trialToJson (R.reportTrials report)))
+    ]
+  trialToJson trial = Object
+    [ ("delay", decimal (R.trialDelay trial))
+    , ("verdict", verdictToJson (R.trialVerdict trial))
+    , ("path", integral (R.trialRoute trial))
+    , ("clearance", sweepResultToJson (R.trialClearance trial))
+    ]
+  planToJson plan = Object
+    [ ("score", scoreToJson (R.retimedScore plan))
+    , ("changes", Array (map changeToJson (R.retimedChanges plan)))
+    ]
+  changeToJson change = Object
+    [ ("strand", integral (R.changeStrand change))
+    , ("from", decimal (R.changeFrom change))
+    , ("to", decimal (R.changeTo change))
+    ]

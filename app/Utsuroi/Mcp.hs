@@ -6,6 +6,7 @@ import Control.Monad (unless)
 import Data.Bifunctor (first)
 import Data.ByteString qualified as BS
 import Data.ByteString.Builder qualified as BB
+import Data.ByteString.Lazy qualified as BL
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
@@ -56,7 +57,7 @@ runMcp version = do
         next <- processLine session appended
         consume next emptyLine (BS.drop 1 suffix)
 
-  processLine session TooLong = send (errorResponse Null (-32700) "MCP line exceeds 4 MiB") >> pure session
+  processLine session TooLong = send (errorResponse Null (-32700) (T.pack ("MCP line exceeds " <> jsonInputSize))) >> pure session
   processLine session (Buffered _ chunks) = case decodeJson (BS.concat (reverse chunks)) of
     Left err -> send (errorResponse Null (-32700) (T.pack (describeJsonError err))) >> pure session
     Right message -> do
@@ -162,11 +163,16 @@ callTool params = do
 
 toolResult :: Either String Json -> Json
 toolResult (Left err) = Object [("isError", Boolean True), ("content", textContent (T.pack err))]
-toolResult (Right result) = Object
-  [ ("isError", Boolean False)
-  , ("content", textContent (TE.decodeUtf8 (encodeJson result)))
-  , ("structuredContent", result)
-  ]
+toolResult (Right result)
+  | BL.length bytes > budget = toolResult (Left ("MCP result exceeds " <> jsonInputSize <> "; use the command line for the full result"))
+  | otherwise = Object
+      [ ("isError", Boolean False)
+      , ("content", textContent (TE.decodeUtf8 (BL.toStrict bytes)))
+      , ("structuredContent", result)
+      ]
+ where
+  budget = fromIntegral jsonByteLimit
+  bytes = BL.take (budget + 1) (BB.toLazyByteString (jsonBuilder result))
 
 textContent :: Text -> Json
 textContent message = Array [Object [("type", String "text"), ("text", String message)]]
@@ -223,6 +229,12 @@ tools =
         score <- scoreArg fields
         (path, options, candidates) <- searchFromJson "arguments" fields
         pure (Search score path options candidates))
+  , Tool "utsuroi_retime" "Choose strand delays that certify clearance across several runner paths."
+      (("score", scoreSchema) : retimingProperties) ["score", "paths", "edits"]
+      (\fields -> do
+        score <- scoreArg fields
+        (options, request) <- retimingFromJson "arguments" fields
+        pure (Retime score options request))
   , Tool "utsuroi_windows" "Find certified clear and blocked bands of global phase, with unresolved bands preserved."
       [("score", scoreSchema), ("runner", runnerSchema), ("options", optionsSchema), ("from", beatSchema), ("to", beatSchema), ("depth", numberRange "integer" 0 14)]
       ["score", "runner", "from", "to", "depth"]
@@ -261,7 +273,7 @@ numberSchema, nonnegativeNumber, beatSchema, strandSchema, beadSchema, keySchema
 numberSchema = Object [("type", String "number")]
 nonnegativeNumber = Object [("type", String "number"), ("minimum", integral (0 :: Int))]
 beatSchema = numberRange "number" (-1000000) 1000000
-strandSchema = numberRange "integer" 0 255
+strandSchema = numberRange "integer" 0 65535
 beadSchema = numberRange "integer" 0 2047
 keySchema = tupleSchema [strandSchema, beadSchema]
 v3Schema = tupleSchema (replicate 3 numberSchema)
@@ -281,7 +293,7 @@ arraySchema lo hi item = Object
 scoreSchema, offsetSchema, runnerSchema, optionsSchema, candidatesSchema :: Json
 scoreSchema = objectSchema
   [ ("form", enumSchema presetNames)
-  , ("strands", numberRange "integer" 1 256)
+  , ("strands", numberRange "integer" 1 65536)
   , ("beads", numberRange "integer" 1 2048)
   , ("spanRadius", numberRange "number" 0.001 10000)
   , ("height", numberRange "number" 0 10000)
@@ -292,7 +304,7 @@ scoreSchema = objectSchema
   , ("offsets", offsetSchema)
   , ("pins", arraySchema 0 65536 (tupleSchema [strandSchema, beadSchema, beatSchema]))
   ] ["form"]
-offsetSchema = arraySchema 0 256 (tupleSchema [strandSchema, beatSchema])
+offsetSchema = arraySchema 0 65536 (tupleSchema [strandSchema, beatSchema])
 runnerSchema = objectSchema
   [ ("radius", nonnegativeNumber)
   , ("waypoints", arraySchema 1 1024 (objectSchema [("beat", beatSchema), ("position", v3Schema)] ["beat", "position"]))
@@ -300,3 +312,15 @@ runnerSchema = objectSchema
 optionsSchema = objectSchema
   [ ("margin", nonnegativeNumber), ("tolerance", nonnegativeNumber), ("maxSplits", numberRange "integer" 0 10000) ] []
 candidatesSchema = arraySchema 1 64 (objectSchema [("phase", beatSchema), ("offsets", offsetSchema)] ["phase"])
+
+retimingProperties :: Fields
+retimingProperties =
+  [ ("paths", arraySchema 1 retimingPathLimit runnerSchema)
+  , ("edits", arraySchema 0 retimingEditLimit strandEditsSchema)
+  , ("protected", arraySchema 0 65536 strandSchema)
+  , ("options", optionsSchema)
+  ]
+ where
+  strandEditsSchema = objectSchema
+    [("strand", strandSchema), ("deltas", arraySchema 0 retimingDeltaLimit deltaSchema)] ["strand", "deltas"]
+  deltaSchema = numberRange "number" (-2000000) 2000000

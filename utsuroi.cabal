@@ -1,6 +1,6 @@
 cabal-version: 3.0
 name: utsuroi
-version: 0.1.0.0
+version: 0.2.0.0
 synopsis: Compose motion, light and the spaces between them
 description: A pure Haskell toolkit for composing and inspecting time-varying three-dimensional effects.
 category: Game, Graphics
@@ -69,6 +69,8 @@ library
     Utsuroi.Array
     Utsuroi.Clearance
     Utsuroi.Passage
+    Utsuroi.Retiming
+    Utsuroi.Flow
     Utsuroi.Phenomena
     Utsuroi.Phenomena.Examples
     Utsuroi.Clock
@@ -95,6 +97,20 @@ test-suite score
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: ScoreMain.hs
+  build-depends: utsuroi
+
+test-suite retiming
+  import: checked
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: RetimingMain.hs
+  build-depends: utsuroi
+
+test-suite flow
+  import: checked
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: FlowMain.hs
   build-depends: utsuroi
 
 test-suite contact

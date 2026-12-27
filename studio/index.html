@@ -10,6 +10,8 @@
   <script src="spatial.js" defer></script>
   <script src="render.js" defer></script>
   <script src="locale.js" defer></script>
+  <script src="sequence.js" defer></script>
+  <script src="film.js" defer></script>
   <script src="studio.js" defer></script>
 </head>
 <body>
@@ -43,6 +45,7 @@
             <button type="button" id="grid" aria-pressed="true" data-title="gridTip" data-text="grid">Grid</button>
             <button type="button" id="frame" data-title="frameTip" data-text="frame">Frame</button>
             <button type="button" id="png" data-title="pngTip" data-text="png">PNG</button>
+            <button type="button" id="sequence" data-title="sequenceTitle" data-text="sequence">Sequence</button>
           </div>
         </div>
         <div class="compare-overlay" id="compare-overlay" hidden>
@@ -92,6 +95,7 @@
         <button type="button" class="preset" data-form="orbit" aria-pressed="false"><canvas aria-hidden="true"></canvas><span data-text="orbit">4D Orbit</span></button>
       </div>
       <p class="forms-foot" id="form-description"></p>
+      <button type="button" class="petal-study" id="petal-study" data-text="petalStudy">10,000-petal study</button>
     </aside>
 
     <aside class="inspector panel" aria-labelledby="inspector-title">
@@ -123,9 +127,10 @@
       <div class="tab-panel" id="panel-timing" role="tabpanel" aria-labelledby="tab-timing" hidden>
         <div class="parameter-section">
           <h3 data-text="selection">Selection</h3>
-          <label class="numeric-field"><span data-text="strand">Strand</span><span class="number-cell"><input id="strand-index" type="number" min="0" value="0" step="1"></span></label>
-          <label class="numeric-field"><span data-text="bead">Bead</span><span class="number-cell"><input id="bead-index" type="number" min="0" value="0" step="1"></span></label>
+          <label class="numeric-field"><span data-text="strand">Strand</span><span class="number-cell"><input id="strand-index" type="number" min="0" value="0" step="1" inputmode="numeric"></span></label>
+          <label class="numeric-field"><span data-text="bead">Bead</span><span class="number-cell"><input id="bead-index" type="number" min="0" value="0" step="1" inputmode="numeric"></span></label>
           <p id="selection-hint" class="hint" data-text="selectionHint">Click a bead in the view, or enter its indices above.</p>
+          <button type="button" id="solo" aria-pressed="false" data-text="solo">Solo strand</button>
         </div>
         <div class="parameter-section">
           <h3 data-text="delays">Delays</h3>
@@ -174,6 +179,39 @@
     <p data-text="helpIntro"></p>
     <dl class="shortcut-list" id="shortcut-list"></dl>
     <p class="hint" data-text="helpFiles"></p>
+  </dialog>
+  <dialog id="film" aria-labelledby="film-title">
+    <div class="dialog-header"><h2 id="film-title" data-text="sequenceTitle">Transparent PNG sequence</h2><button id="film-close" class="icon" type="button" data-label="close">×</button></div>
+    <form id="film-form">
+      <div class="film-body">
+        <section class="film-preview" data-label="filmPreview" aria-label="Frame preview">
+          <div class="film-image"><canvas id="film-canvas" aria-hidden="true"></canvas></div>
+          <label class="film-scrub"><span class="sr-only" data-text="filmPreview">Frame preview</span><input id="film-index" type="range" min="1" max="48" step="1" value="1"></label>
+          <output class="film-caption" id="film-caption" for="film-index"></output>
+        </section>
+        <div class="film-settings" id="film-settings">
+          <div class="film-fields">
+            <label><span data-text="filmStart">Start beat</span><input id="film-start" type="number" min="-1000000" max="1000000" step="any" required></label>
+            <label><span data-text="filmEnd">End beat</span><input id="film-end" type="number" min="-1000000" max="1000000" step="any" required></label>
+            <label><span data-text="filmWidth">Width (px)</span><input id="film-width" type="number" min="64" max="3840" value="1920" required></label>
+            <label><span data-text="filmHeight">Height (px)</span><input id="film-height" type="number" min="64" max="3840" value="1080" required></label>
+            <label><span data-text="filmFrames">Frames</span><input id="film-frames" type="number" min="1" max="240" value="48" required></label>
+            <label><span data-text="filmDensity">Density</span><select id="film-density"><option value="preview" data-text="filmPreviewDensity">Preview density</option><option value="full" data-text="filmFullDensity">All beads</option></select></label>
+          </div>
+          <label class="check-field film-trails"><input id="film-trails" type="checkbox" checked><span data-text="trails">Trails</span></label>
+          <p class="hint film-note" data-text="filmSampling">The end beat is excluded for a seamless loop over one period. The preview uses the current camera.</p>
+          <p class="hint film-note" id="film-solo-note" data-text="filmSolo" hidden>Only the soloed strand will be rendered.</p>
+        </div>
+      </div>
+      <div class="film-footer">
+        <div class="film-status"><progress id="film-progress" value="0" max="48" data-label="filmProgress" hidden></progress><p id="film-status" role="status" aria-live="polite"></p></div>
+        <div class="film-actions">
+          <button id="film-pause" type="button" data-text="filmPause" hidden>Pause export</button>
+          <button id="film-cancel" type="button" data-text="filmCancel" hidden>Cancel export</button>
+          <button id="film-save" class="primary" type="submit" data-text="filmSave">Save PNG sequence (.zip)</button>
+        </div>
+      </div>
+    </form>
   </dialog>
   <noscript><p class="noscript">Enable JavaScript to use Utsuroi Studio. Utsuroi Studio には JavaScript が必要です。</p></noscript>
 </body>

@@ -1,0 +1,18 @@
+{
+  "paths": [
+    {"radius": 0.1, "waypoints": [
+      {"beat": 0, "position": [4, -0.35, 0]},
+      {"beat": 0.04, "position": [4, 0.35, 0]}
+    ]},
+    {"radius": 0.1, "waypoints": [
+      {"beat": 0, "position": [-1.4549, 0.65, 2.52]},
+      {"beat": 0.04, "position": [-1.4549, 1.35, 2.52]}
+    ]}
+  ],
+  "edits": [
+    {"strand": 0, "deltas": [0.0625, 0.25, 0.5]},
+    {"strand": 1, "deltas": [0.0625, 0.25, 0.5]}
+  ],
+  "protected": [2],
+  "options": {"margin": 0.025}
+}

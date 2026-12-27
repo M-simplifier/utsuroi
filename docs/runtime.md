@@ -51,6 +51,12 @@ main = print (glow S.cpu (1 :: Double))
 
 With t in seconds, `sinAt 3 0 t` uses three radians per second. `wave` takes a frequency in cycles per unit time. Both start angles are radians. For symbolic expressions supply saturation, floor-based fractional part and a less-than selection through `Ops`. [HGIO](hgio.md) provides a working shader example. Keep gameplay timing independent of GPU precision.
 
+When a width is provably positive at the **target** precision, use `rampPositive`, `smoothPositive`, `smoothSlopePositive`, `cycleAtPositive` or `envelopePositive` with the same arguments to avoid dynamic selection. For an envelope both attack and release must produce distinct, increasing endpoints after rounding. Keep the general versions for hard edges and unknown widths.
+
+If the backend supplies a native cubic smoothstep, pass it as `smoothPositiveWith smoothstep lo hi x` or `envelopePositiveWith smoothstep start attack release end x`. The kernel must take the two edges first, clamp the normalized input, and interpolate with 3t² − 2t³. These adapters trust the same width preconditions. Check generated shader instructions and rendered output when changing backends.
+
+For short simulation steps, [swept contact](contact.md) performs both clipping and local spatial pruning. For a solver that can edit selected strands, see [retiming](retiming.md).
+
 ## Bound work while preserving the drawing order
 
 * `Trace.trail lifetime widthAt powerAt history` expects newest-first pairs of position and age. Profiles receive normalized age. `trailBy` can reject edges across teleports. Invalid ages break a strip.

@@ -33,7 +33,7 @@ Space is right-handed with Y up. Position and radius are in metres, time is in b
 
 | Field | Allowed values |
 | --- | --- |
-| `strands` | Integer, 1 to 256 |
+| `strands` | Integer, 1 to 65,536 |
 | `beads` | Integer per strand, 1 to 2,048. The product with `strands` is at most 65,536. |
 | `spanRadius` | 0.001 to 10,000 metres |
 | `height` | 0 to 10,000 metres |
@@ -86,6 +86,33 @@ The runner JSON describes a sphere centred on a piecewise linear trajectory. Its
 
 `sweep SCORE RUNNER [OPTIONS]` and `windows` take an optional file containing a JSON object with some or all of `margin`, `tolerance` and `maxSplits`. `search` accepts the same object under `options`. Defaults are a margin of `0` metres, a tolerance of `0.002` metres and up to `256` bisections per sweep. See [clearance and inverse timing](clearance.md) for the geometry and floating-point bounds.
 
+## Retime selected strands for several paths
+
+```sh
+utsuroi retime examples/retime-score.json examples/retime-paths.json
+```
+
+The example has two runners crossing different petals. Each path starts at the authored beat and follows its own waypoints. The retiming request supplies a `paths` array of runner objects and an `edits` array such as the one below. Strand indices are zero-based.
+
+```json
+{
+  "edits": [{"strand": 0, "deltas": [0.0625, 0.25, 0.5]}, {"strand": 1, "deltas": [0.0625, 0.25, 0.5]}],
+  "protected": [2],
+  "options": {"margin": 0.025}
+}
+```
+
+Each delta adds to the strand's original delay in beats. Zero is always an available choice. The automatic edit uses the supplied choices for editable strands and respects the optional `protected` list even if a strand also has an `edits` entry. It minimizes the number of changed strands, then the sum of absolute changes. Every resulting delay must be within ±1,000,000 beats. The same `options` apply to every path.
+
+`baseline` reports all paths in input order. When present, `plan.score` is the edited score and `plan.changes` gives the original and proposed delays. `verification` gives fresh sweeps for the edited score. Each reported strand trial includes its candidate `delay`, the limiting path index and the clearance witness for that path. An unavailable plan or verification is `null`.
+
+| Status | Meaning |
+| --- | --- |
+| `already-clear` | The authored score certifies clearance on every path. |
+| `retimed` | The selected edit certifies clearance and the checked choices establish its optimality. |
+| `impossible` | The supplied choices contain no passing combination. |
+| `indeterminate` | The bounds leave a decision unresolved. Inspect `verification` for a certified plan and `strands` for the remaining trials. |
+
 ## Call the same functions over MCP
 
 Point a stdio MCP client at the `utsuroi` executable with argument `mcp`. The process exchanges newline-delimited UTF-8 JSON-RPC messages. It supports protocol versions `2025-11-25` and `2025-06-18`. All tools perform local computations on inline JSON arguments. [MCP stdio transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#stdio) · [MCP tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
@@ -96,10 +123,10 @@ After initialization, `tools/list` returns the available tools and their argumen
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"utsuroi_sample","arguments":{"score":{"form":"bloom"},"beat":1.25,"key":[0,0]}}}
 ```
 
-A successful call includes the same object that the matching CLI command emits in `structuredContent`, plus a JSON text block. Invalid tool arguments or geometry produce a tool result with `isError: true`. Other protocol errors use the JSON-RPC error response.
+A successful call includes the same object that the matching CLI command emits in `structuredContent`, plus a JSON text block. `utsuroi_retime` takes an inline `score` and the fields of the retiming request. Invalid tool arguments or geometry produce a tool result with `isError: true`. Other protocol errors use the JSON-RPC error response.
 
 ## Input and work limits
 
-Each JSON input is limited to 4 MiB, 32 levels of nesting and 400,000 values. One string may use 65,536 source characters and one numeric token may use 128 characters. A path may have up to 1,024 waypoints. A search may compare up to 64 timings. `maxSplits` is limited to 10,000 and window subdivision depth to 14. CLI queries allow up to 50 million estimated bead evaluations per sweep, search or window request. MCP allows up to 5 million and restricts whole-frame samples to 4,096 beads. A keyed sample selects one bead of any valid score.
+Each JSON input is limited to 8 MiB, 32 levels of nesting and 600,000 values. One string may use 65,536 source characters and one numeric token may use 128 characters. A path may have up to 1,024 waypoints. A search may compare up to 64 timings. Automatic retiming accepts up to 16 paths, 256 edit entries and 32 deltas per entry. `maxSplits` is limited to 10,000 and window subdivision depth to 14. CLI queries allow up to 50 million estimated bead evaluations per sweep, search, retiming or window request. The retiming estimate also counts score preparation. MCP allows up to 5 million, limits the data in a result to 8 MiB and restricts whole-frame samples to 4,096 beads. A keyed sample selects one bead of any valid score.
 
 To exercise the executable and an interactive MCP session from this repository, pass the binary path to `python test/cli_smoke.py`. `cabal list-bin exe:utsuroi` prints its location after building.

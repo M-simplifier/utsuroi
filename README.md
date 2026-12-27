@@ -12,7 +12,9 @@ Open [the flower](https://m-simplifier.github.io/utsuroi/studio/?lang=en&form=bl
 
 1. Click a bead to pause. Set **Strand delay** to `0.5`. Give just that bead another `0.125`.
 2. Choose **Compare** and slide the dividing line. Scrub time, orbit the camera or switch off the trails.
-3. Save the score as JSON. Use **PNG** for a transparent still. [Studio controls](docs/studio.md)
+3. Save the score as JSON. Use **PNG** for a transparent still or **Sequence** for a ZIP of transparent frames. [Studio controls](docs/studio.md)
+
+Try [one petal among ten thousand](https://m-simplifier.github.io/utsuroi/studio/?lang=en&study=petals). Type a strand number, give it a half-beat delay and use **Solo strand**. The active strand remains editable even when the preview draws only a sample of the 60,000 beads.
 
 The display is a preview. Studio samples the path at discrete instants and can thin dense drawings. Use the CLI to check the intervals between samples.
 
@@ -27,6 +29,16 @@ The Windows ZIP includes an unsigned CLI. Keep `libgmp-10.dll` beside it. In Pow
 The clear band runs from 0.203125 to 0.359375 beats. Adjacent **unresolved** bands stay visible. The computation bounds the minimum surface gap between a piecewise linear spherical runner and continuous curved bead trajectories. It uses a floating-point allowance. It does not prove a player can execute the path. [Derivation and limits](docs/clearance.md) · [Edit this dive](https://m-simplifier.github.io/utsuroi/studio/?lang=en&study=dive&entry=0.28)
 
 Use `utsuroi mcp` as a local stdio server with an MCP client. Tools take inline JSON. No language model is required to run the calculations. [Commands, wire format and examples](docs/cli.md)
+
+## Keep both routes open
+
+What if two runners approach from different sides? Give the solver fixed routes, a list of protected strands and the timing changes you will allow. In the [Bloom study](examples/Retiming.hs), advancing a single petal by a quarter beat opens both paths. Their verified lower gap bounds are 0.1506 m and 0.3464 m. A pin on that same petal survives the edit.
+
+The following CLI example uses a different shape that needs **two** edits. The solver minimizes the number of changed strands, then total absolute adjustment, over the supplied choices. It rechecks the edited score as a whole and flags unresolved comparisons. [How retiming works](docs/retiming.md)
+
+~~~powershell
+.\utsuroi.exe retime examples/retime-score.json examples/retime-paths.json
+~~~
 
 ## Use the library
 
@@ -47,6 +59,8 @@ The score is right-handed, Y up, in metres and beats. The fourth petal is strand
 | I want to… | Start here |
 | --- | --- |
 | Render a timed effect or fit a line of cores across a gap | [Cues, formations, signals, trails and layers](docs/runtime.md) |
+| Check a moving sphere across a loop boundary | [Swept contact and the five-frame spatial index](docs/contact.md) |
+| Move sparks through a vortex and sample its vorticity | [Incompressible flow](docs/flow.md) |
 | Carry a glow on a fin, release it into a current, or branch into sparks | [Motion and release](docs/phenomena.md) |
 | Orient a ribbon on a moving curve or take a surface normal | [Differentiable geometry and Silk](docs/geometry.md) |
 | Drive a cue from simulation ticks, tempo changes and audio frames | [Clock and Aya](docs/clock.md) |
@@ -66,7 +80,7 @@ cabal run exe:utsuroi -- sample examples/dive.json 0.28 3 12
 cabal run exe:silk -- knot.svg 2
 ~~~
 
-Use `cabal list-bin exe:utsuroi` to find the executable. Pass its path to `python test/cli_smoke.py` and `node test/parity.cjs`. Run `node --test test/studio-preview.cjs` for the editor geometry. `node tools/site.mjs` builds the website in a new directory under `.work/site` and prints its path. It compiles the two Haskell studies locally. [Windows packaging](tools/windows/README.md)
+Use `cabal list-bin exe:utsuroi` to find the executable. Pass its path to `python test/cli_smoke.py` and `node test/parity.cjs`. Run `node --test test/studio-preview.cjs` for the editor geometry. `node tools/site.mjs` builds the website in a new directory under `.work/site` and prints its path. It compiles the Haskell studies locally. [Windows packaging](tools/windows/README.md)
 
 ## Project
 

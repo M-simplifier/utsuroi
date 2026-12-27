@@ -19,6 +19,7 @@ import Utsuroi.Clearance (RunnerPath, SweepOptions, Timing, defaultSweepOptions)
 import Utsuroi.Command
 import Utsuroi.Json
 import Utsuroi.Mcp (runMcp)
+import Utsuroi.Retiming (RetimingRequest)
 
 main :: IO ()
 main = do
@@ -49,6 +50,7 @@ usage = unlines
   , "  events PHENOMENON [FROM TO]           scale-wake or seed-lanterns"
   , "  sweep SCORE RUNNER [OPTIONS]          bound clearance along a moving path"
   , "  search SCORE SEARCH                   compare supplied timing choices"
+  , "  retime SCORE RETIME                   adjust allowed strands for several paths"
   , "  windows SCORE RUNNER FROM TO DEPTH [OPTIONS]"
   , "                                        find certified global phase bands"
   , "  mcp                                   run the stdio tool endpoint"
@@ -90,6 +92,9 @@ readCommand ["sweep", source, runner, options] = loadTrajectory source runner (J
 readCommand ["search", source, searchFile] = singleStdin [source, searchFile] $
   withScore source $ \score -> withInput searchFile searchSpec $ \(path, options, candidates) ->
     pure (Right (Search score path options candidates))
+readCommand ["retime", source, retimingFile] = singleStdin [source, retimingFile] $
+  withScore source $ \score -> withInput retimingFile retimingSpec $ \(options, request) ->
+    pure (Right (Retime score options request))
 readCommand ["windows", source, runner, from, to, depth] = loadWindows source runner from to depth Nothing
 readCommand ["windows", source, runner, from, to, depth, options] = loadWindows source runner from to depth (Just options)
 readCommand _ = pure (Left "unknown command or wrong number of arguments; use utsuroi --help")
@@ -98,6 +103,11 @@ searchSpec :: Json -> Either String (RunnerPath, SweepOptions, [Timing])
 searchSpec input = do
   fields <- closedObject "search" ["runner", "options", "candidates"] input
   searchFromJson "search" fields
+
+retimingSpec :: Json -> Either String (SweepOptions, RetimingRequest)
+retimingSpec input = do
+  fields <- closedObject "retime" ["paths", "edits", "protected", "options"] input
+  retimingFromJson "retime" fields
 
 commandKey :: String -> String -> Either String Key
 commandKey strand bead = Key <$> commandInt "strand" strand <*> commandInt "bead" bead

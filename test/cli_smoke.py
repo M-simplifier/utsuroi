@@ -14,6 +14,8 @@ LITTLE_TORUS = {"form": "torus", "strands": 1, "beads": 1}
 SCORE = "examples/passage-score.json"
 RUNNER = "examples/passage-runner.json"
 SEARCH = "examples/passage-search.json"
+RETIME_SCORE = "examples/retime-score.json"
+RETIME = "examples/retime-paths.json"
 
 
 def assert_near(actual, expected):
@@ -53,6 +55,10 @@ def test_cli(exe):
         assert_near(actual, expected)
     cleared = run("delay-bead", "-", "0", "5", "0", payload=as_input(pinned))
     assert cleared["pins"] == []
+
+    large = {"form": "bloom", "strands": 65536, "beads": 1, "offsets": [[65535, 0.125]]}
+    last = run("sample", "-", "1", "65535", "0", payload=as_input(large))["beads"]
+    assert len(last) == 1 and last[0]["key"] == [65535, 0]
 
     placement = run("sample", SCORE, "0.1")["beads"][0]
     trail = run("trail", SCORE, "0", "0", "0", "0.1", "5")
@@ -95,6 +101,32 @@ def test_cli(exe):
     assert all(left["endBeat"] == right["startBeat"] for left, right in zip(bands, bands[1:]))
     assert all(band["lowerGap"] > 0 for band in bands if band["verdict"] == "clear")
     assert all(band["upperGap"] <= 0 for band in bands if band["verdict"] == "blocked")
+
+    original = run("validate", RETIME_SCORE)
+    retimed = run("retime", RETIME_SCORE, RETIME)
+    check_retimed(original, retimed)
+    again = run("retime", "-", RETIME, payload=as_input(retimed["plan"]["score"]))
+    assert again["status"] == "already-clear" and again["plan"]["changes"] == []
+    request = json.loads((ROOT / RETIME).read_text(encoding="utf-8"))
+    locked = run("retime", RETIME_SCORE, "-", payload=as_input({**request, "protected": [0, 2]}))
+    assert locked["status"] == "impossible" and locked["plan"] is None
+    frozen = next(row for row in locked["strands"] if row["strand"] == 0)
+    assert not frozen["editable"] and frozen["trials"][0]["clearance"]["verdict"] == "blocked"
+    assert "paths" in run("retime", RETIME_SCORE, "-", payload=as_input({**request, "paths": []}), valid=False)
+
+
+def check_retimed(original, report):
+    assert report["status"] == "retimed", report
+    assert [path["verdict"] for path in report["baseline"]] == ["blocked", "blocked"]
+    assert [path["verdict"] for path in report["verification"]] == ["clear", "clear"]
+    assert report["plan"]["changes"] == [
+        {"strand": 0, "from": 0.015625, "to": 0.265625},
+        {"strand": 1, "from": 0, "to": 0.25},
+    ]
+    new_score = report["plan"]["score"]
+    assert dict(new_score["offsets"])[2] == 0.125
+    assert new_score["pins"] == original["pins"]
+    assert new_score["phase"] == original.get("phase", 0)
 
 
 def test_mcp(exe, protocol_version):
@@ -144,6 +176,9 @@ def test_mcp(exe, protocol_version):
         named = {tool["name"]: tool for tool in tools}
         assert named["utsuroi_sample"]["inputSchema"]["required"] == ["score", "beat"]
         assert named["utsuroi_search"]["inputSchema"]["required"] == ["score", "runner", "candidates"]
+        assert named["utsuroi_retime"]["inputSchema"]["required"] == ["score", "paths", "edits"]
+        score_input = named["utsuroi_validate"]["inputSchema"]["properties"]["score"]["properties"]
+        assert score_input["strands"]["maximum"] == score_input["offsets"]["maxItems"] == 65536
         assert not any("path" in tool["inputSchema"]["properties"] for tool in tools)
         frame = call(4, "utsuroi_sample", {"score": LITTLE_TORUS, "beat": 0})["result"]
         assert not frame["isError"]
@@ -160,7 +195,16 @@ def test_mcp(exe, protocol_version):
         assert blocked["verdict"] == "blocked"
         oversized = call(9, "utsuroi_sample", {"score": {"form": "bloom", "strands": 5, "beads": 1000}, "beat": 0})
         assert oversized["result"]["isError"]
-        launch.stdin.write(b"x" * (4 * 1024 * 1024 + 1) + b"\n")
+        original = json.loads((ROOT / RETIME_SCORE).read_text(encoding="utf-8"))
+        retiming = json.loads((ROOT / RETIME).read_text(encoding="utf-8"))
+        solved = call(11, "utsuroi_retime", {"score": original, **retiming})["result"]["structuredContent"]
+        check_retimed(original, solved)
+        too_much = call(12, "utsuroi_retime", {
+            "score": {"form": "bloom", "strands": 65536, "beads": 1},
+            "paths": retiming["paths"], "edits": [], "options": {"maxSplits": 10000},
+        })["result"]
+        assert too_much["isError"] and "work exceeds" in too_much["content"][0]["text"]
+        launch.stdin.write(b"x" * (8 * 1024 * 1024 + 1) + b"\n")
         launch.stdin.flush()
         assert receive()["error"]["code"] == -32700
         assert request(10, "ping")["result"] == {}

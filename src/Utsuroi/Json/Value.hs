@@ -5,6 +5,7 @@ module Utsuroi.Json.Value
   , JsonError
   , describeJsonError
   , jsonByteLimit
+  , jsonInputSize
   , decodeJson
   , encodeJson
   , jsonBuilder
@@ -54,10 +55,16 @@ data JsonError
   deriving (Eq, Show)
 
 jsonByteLimit :: Int
-jsonByteLimit = 4 * 1024 * 1024
+jsonByteLimit = jsonInputMiB * 1024 * 1024
+
+jsonInputMiB :: Int
+jsonInputMiB = 8
+
+jsonInputSize :: String
+jsonInputSize = show jsonInputMiB <> " MiB"
 
 describeJsonError :: JsonError -> String
-describeJsonError ByteLimitExceeded = "JSON input exceeds 4 MiB"
+describeJsonError ByteLimitExceeded = "JSON input exceeds " <> jsonInputSize
 describeJsonError InvalidUtf8 = "input is not UTF-8"
 describeJsonError (InvalidSyntax offset message) =
   "at character " <> show offset <> ": " <> message
@@ -104,7 +111,7 @@ decodeJson bytes
   | BS.length bytes > jsonByteLimit = Left ByteLimitExceeded
   | otherwise = do
       input <- either (const (Left InvalidUtf8)) Right (TE.decodeUtf8' bytes)
-      (value, end) <- parseValue 0 (Cursor input 1 400000)
+      (value, end) <- parseValue 0 (Cursor input 1 600000)
       let rest = skipSpace end
       unless (T.null (remaining rest)) (parseError rest "unexpected trailing input")
       pure value

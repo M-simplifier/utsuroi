@@ -1,0 +1,10 @@
+{
+  "form": "bloom",
+  "strands": 3,
+  "beads": 4,
+  "spanRadius": 4,
+  "height": 2,
+  "core": 0.1,
+  "offsets": [[0, 0.015625], [2, 0.125]],
+  "pins": [[2, 0, 0.03125]]
+}

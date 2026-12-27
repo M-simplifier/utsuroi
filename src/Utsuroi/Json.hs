@@ -96,7 +96,7 @@ scoreToJson score = Object
   ]
 
 offsetsFromJson :: String -> Json -> Either String [(Int, Beat)]
-offsetsFromJson = boundedArray 256 offset
+offsetsFromJson = boundedArray 65536 offset
  where
   offset row (Array [index, dt]) = (,) <$> asInt (row <> "[0]") index <*> asDouble (row <> "[1]") dt
   offset row _ = Left (row <> " must be [strand, beats]")

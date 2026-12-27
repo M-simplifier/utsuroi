@@ -1,6 +1,56 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const spatial = require('../studio/spatial.js');
+const sequence = require('../studio/sequence.js');
+require('../studio/score.js');
+const engine = globalThis.Utsuroi;
+
+test('dense bloom sampling keeps full petals in the preview and retains any selected petal', () => {
+  const score = { ...engine.preset('bloom'), strands: 10000, beads: 6, offsets: [[4321, 0.5]], pins: [[9999, 5, -0.25]] };
+  const restored = engine.validate(JSON.parse(JSON.stringify(score)));
+  const sampler = engine.prepare(restored);
+  const focus = spatial.selectionIndices(restored, [4321, 2]);
+  const preview = spatial.previewIndices(restored);
+  assert.deepEqual(focus, [25926, 25927, 25928, 25929, 25930, 25931]);
+  assert.ok(preview.length <= 1400);
+  assert.ok(!preview.includes(focus[2]));
+  for (let index = 0; index < preview.length; index += 6) {
+    assert.deepEqual(preview.slice(index, index + 6), Array.from({ length: 6 }, (_, i) => preview[index] + i));
+  }
+  const sampled = sampler.sample(0.5, [...focus, 4319 * 6 + 3, 59999]);
+  const baseline = engine.prepare({ ...restored, offsets: [], pins: [] });
+  assert.deepEqual(sampled.slice(0, 6), baseline.sample(0, focus));
+  assert.deepEqual(sampled[6], baseline.sample(0.5, [4319 * 6 + 3])[0]);
+  assert.deepEqual(sampled[7], baseline.sample(0.75, [59999])[0]);
+  assert.equal(engine.validate({ ...score, strands: 65536, beads: 1, pins: [] }).strands, 65536);
+  assert.throws(() => engine.validate({ ...score, strands: 65537, beads: 1, pins: [] }), /strands/);
+  assert.throws(() => engine.validate({ ...score, strands: 10000, beads: 7 }), /total beads/);
+});
+
+test('sequence beat sampling covers a loop without duplicating its first frame', () => {
+  const options = sequence.settings({ start: -1, end: 7, width: 1920, height: 1080, frames: 4 });
+  assert.deepEqual(Array.from({ length: 4 }, (_, index) => sequence.beatAt(options, index)), [-1, 1, 3, 5]);
+  assert.equal(sequence.beatAt({ ...options, frames: 1 }, 0), -1);
+  assert.throws(() => sequence.settings({ ...options, frames: 241 }), /filmFrameLimit/);
+  assert.throws(() => sequence.settings({ ...options, width: 3840, height: 3840 }), /filmResolutionLimit/);
+  assert.throws(() => sequence.settings({ ...options, width: 3840, height: 2160, frames: 100 }), /filmWorkLimit/);
+});
+
+test('ZIP writes a stored frame and matching central directory and rejects oversized output', async () => {
+  const archive = new sequence.Archive(256);
+  const bytes = new TextEncoder().encode('123456789');
+  assert.equal(sequence.crc32(bytes), 0xcbf43926);
+  await archive.add('test.png', new Blob([bytes]));
+  await assert.rejects(archive.add('overflow.png', new Blob([new Uint8Array(200)])), /filmArchiveLimit/);
+  const content = await archive.finish().arrayBuffer();
+  const record = new DataView(content);
+  assert.equal(record.getUint32(0, true), 0x04034b50);
+  assert.equal(record.getUint32(14, true), 0xcbf43926);
+  const central = 30 + 'test.png'.length + bytes.length;
+  assert.equal(record.getUint32(central, true), 0x02014b50);
+  assert.equal(record.getUint32(content.byteLength - 22, true), 0x06054b50);
+  assert.equal(record.getUint32(content.byteLength - 6, true), central);
+});
 
 test('runner path edits use relative beats and export absolute CLI beats', () => {
   const json = {

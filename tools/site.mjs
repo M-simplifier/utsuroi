@@ -12,7 +12,7 @@ function scene(name) {
   execFileSync('ghc',['-O1','-XGHC2021','-isrc','-outputdir',dir,'examples/'+name+'.hs','-o',exe],{stdio:'inherit'});
   return JSON.parse(execFileSync(exe,[],{maxBuffer:8<<20}));
 }
-const scenes = scene('Wake'), windows = scene('Passage');
+const scenes = {...scene('Wake'), ...scene('Flow')}, windows = scene('Passage');
 for (const scene of Object.values(scenes)) {
   const keys = new Map();
   scene.frames = scene.frames.map(f => f.marks.map(m => {

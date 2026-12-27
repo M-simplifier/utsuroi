@@ -12,12 +12,18 @@ module Utsuroi.Clearance
   , ClearanceWitness (..)
   , ClearanceResult (..)
   , sweep
+  , sweepStrand
+  , PreparedSweep
+  , prepareSweep
+  , sweepPrepared
+  , sweepStrandPrepared
   , Timing (..)
   , TimingResult (..)
   , TimingSearch (..)
   , searchTiming
   ) where
 
+import qualified Data.Bifunctor as Bifunctor
 import qualified Data.Foldable as Foldable
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.List.NonEmpty as NonEmpty
@@ -26,9 +32,9 @@ import Data.Ord (Down (..))
 import qualified Data.Set as Set
 import Utsuroi
   ( Bead (..), Beat, Key, Pattern
-  , Score (core, height, offsets, period, phase, pins, spanRadius), V3 (..)
+  , Score (core, height, offsets, period, phase, pins, spanRadius, strands), V3 (..)
   , accelerationBound, add, check, compile, dot, frame, lookupBead, norm, scale
-  , speedBound, sub
+  , speedBound, strandAtDelay, strandFrame, sub
   )
 
 data Waypoint = Waypoint
@@ -65,6 +71,8 @@ data ClearanceError
   | InvalidSweepMargin
   | InvalidSweepTolerance
   | InvalidSweepBudget
+  | InvalidSweepStrand !Int
+  | InvalidSweepStrandDelay !Int
   | EmptyTimingCandidates
   | InvalidTiming !Int !String -- ^ Candidate index and score validation error.
   | InconsistentScoreSample
@@ -114,10 +122,58 @@ data TimingSearch = TimingSearch
 -- | Bound the minimum signed sphere gap over the complete path and all beads.
 -- The upper bound comes from an evaluation on the actual curved bead motion.
 sweep :: SweepOptions -> Score -> RunnerPath -> Either ClearanceError ClearanceResult
-sweep options score runner = do
+sweep options score = runSweep options (fullView <$> Bifunctor.first InvalidScore (prepareSweep score))
+
+-- | Sweep against one zero-based strand of the original score. Its bead keys,
+-- strand placement, local delay and pins are the same as in a full score sweep.
+sweepStrand :: SweepOptions -> Score -> Int -> RunnerPath -> Either ClearanceError ClearanceResult
+sweepStrand options score strand = runSweep options view
+  where
+    view = Bifunctor.first InvalidScore (prepareSweep score) >>= strandView strand Nothing
+
+-- | Reuse a score's compiled motion and time bounds across routes and delays.
+data PreparedSweep = PreparedSweep !Score !Pattern !Beat !Beat
+
+prepareSweep :: Score -> Either String PreparedSweep
+prepareSweep score = do
+  compiled <- compile score
+  let timeBase = period score + abs (phase score) + largestDelay (pins score)
+  pure (PreparedSweep score compiled timeBase (largestDelay (offsets score)))
+  where
+    largestDelay = Foldable.foldl' (\acc (_, delay) -> max acc (abs delay)) 0
+
+sweepPrepared :: SweepOptions -> PreparedSweep -> RunnerPath -> Either ClearanceError ClearanceResult
+sweepPrepared options prepared = runSweep options (Right (fullView prepared))
+
+-- | An optional absolute delay applies to the selected strand for this check.
+-- Leaving it absent uses its authored delay.
+sweepStrandPrepared
+  :: SweepOptions -> PreparedSweep -> Int -> Maybe Beat -> RunnerPath
+  -> Either ClearanceError ClearanceResult
+sweepStrandPrepared options prepared strand delay = runSweep options (strandView strand delay prepared)
+
+data SweepView = SweepView !Score (Beat -> [Bead]) (Key -> Beat -> Maybe Bead) !Beat
+
+fullView :: PreparedSweep -> SweepView
+fullView (PreparedSweep score compiled timeBase delayBound) =
+  SweepView score (frame compiled) (lookupBead compiled) (timeBase + delayBound)
+
+strandView :: Int -> Maybe Beat -> PreparedSweep -> Either ClearanceError SweepView
+strandView index delay (PreparedSweep score compiled timeBase delayBound)
+  | index < 0 || index >= strands score = Left (InvalidSweepStrand index)
+  | Just shift <- delay = case strandAtDelay compiled index shift of
+      Nothing -> Left (InvalidSweepStrandDelay index)
+      Just (beadsAt, beadAt) ->
+        Right (SweepView score beadsAt beadAt (timeBase + max delayBound (abs shift)))
+  | otherwise = Right (SweepView score (strandFrame compiled index) (lookupBead compiled) (timeBase + delayBound))
+
+runSweep
+  :: SweepOptions -> Either ClearanceError SweepView -> RunnerPath
+  -> Either ClearanceError ClearanceResult
+runSweep options view runner = do
   waypoints <- validateInput options runner
-  patternScore <- either (Left . InvalidScore) Right (compile score)
-  sweepChecked options score patternScore (runnerRadius runner) waypoints
+  selected <- view
+  sweepChecked options selected (runnerRadius runner) waypoints
 
 -- | Evaluate each candidate in input order. Rank by greatest lower bound, then
 -- greatest upper bound, then earliest candidate. Inspect the best candidate's
@@ -134,8 +190,8 @@ searchTiming options score runner choices = do
   where
     evaluate validScore waypoints (index, choice) = do
       let timedScore = applyTiming validScore choice
-      patternScore <- either (Left . InvalidTiming index) Right (compile timedScore)
-      result <- sweepChecked options timedScore patternScore (runnerRadius runner) waypoints
+      prepared <- either (Left . InvalidTiming index) Right (prepareSweep timedScore)
+      result <- sweepChecked options (fullView prepared) (runnerRadius runner) waypoints
       pure (TimingResult choice timedScore result)
     preferTiming earlier later
       | rank later > rank earlier = later
@@ -183,7 +239,8 @@ type Pending = Map.Map (Double, Down Beat, Beat) Window
 
 data Motion = Motion
   { motionScore :: !Score
-  , motionPattern :: !Pattern
+  , motionFrame :: !(Beat -> [Bead])
+  , motionLookup :: !(Key -> Beat -> Maybe Bead)
   , motionRunnerRadius :: !Double
   , motionAcceleration :: !Double
   , motionSpeed :: !Double
@@ -202,15 +259,13 @@ data Probe = Probe
 data Estimate = Estimate !Probe !Observation
 
 sweepChecked
-  :: SweepOptions -> Score -> Pattern -> Double -> NonEmpty Waypoint
+  :: SweepOptions -> SweepView -> Double -> NonEmpty Waypoint
   -> Either ClearanceError ClearanceResult
-sweepChecked options score patternScore runnerSize waypoints = do
+sweepChecked options (SweepView score beadsAt beadAt timeScale) runnerSize waypoints = do
   (pending, best) <- seed motion waypoints
   refine 0 Nothing pending best
   where
-    motion = Motion score patternScore runnerSize (accelerationBound score) (speedBound score) timeScale
-    timeScale = period score + abs (phase score) + largestDelay (offsets score) + largestDelay (pins score)
-    largestDelay = Foldable.foldl' (\acc (_, delay) -> max acc (abs delay)) 0
+    motion = Motion score beadsAt beadAt runnerSize (accelerationBound score) (speedBound score) timeScale
 
     refine !splits frozen pending best@(Observation upper _) = case Map.minViewWithKey pending of
       Nothing -> finish splits (maybe upper id frozen) best
@@ -223,7 +278,7 @@ sweepChecked options score patternScore runnerSize waypoints = do
             let middle = waypointAt segment midpoint
                 leftWindow = Window segment left middle
                 rightWindow = Window segment middle right
-                midFrame = frame patternScore midpoint
+                midFrame = beadsAt midpoint
             (leftLower, leftBest) <- measure motion leftWindow (frameAt left) midFrame
             (rightLower, rightBest) <- measure motion rightWindow midFrame (frameAt right)
             let updated = enqueue (max lower leftLower) leftWindow
@@ -232,7 +287,7 @@ sweepChecked options score patternScore runnerSize waypoints = do
         where
           midpoint = timeAlong left right 0.5
 
-    frameAt point = frame patternScore (waypointTime point)
+    frameAt point = beadsAt (waypointTime point)
     finish splits lower (Observation upper witness)
       | lower > upper = Left EvaluationOutOfRange
       | otherwise = Right (ClearanceResult verdict lower upper witness splits)
@@ -252,7 +307,7 @@ seed motion (first :| following) = do
   (lower, best) <- measure motion initial (frameAt first) nextFrame
   go (enqueue lower initial Map.empty) best second nextFrame rest
   where
-    frameAt point = frame (motionPattern motion) (waypointTime point)
+    frameAt point = motionFrame motion (waypointTime point)
     go !pending !best _ _ [] = Right (pending, best)
     go !pending !best left leftFrame (right : rest) = do
       let window = newWindow left right
@@ -294,7 +349,7 @@ measure motion (Window segment left right) (a : as) (b : bs) = do
   if time <= waypointTime left || time >= waypointTime right
     then pure (probeLower probe, best)
     else do
-      bead <- maybe (Left InconsistentScoreSample) Right (lookupBead (motionPattern motion) (probeKey probe) time)
+      bead <- maybe (Left InconsistentScoreSample) Right (motionLookup motion (probeKey probe) time)
       let observed = observe motion (allowance motion segment time) (waypointAt segment time) bead
       if validObservation observed
         then pure (probeLower probe, closer best observed)
