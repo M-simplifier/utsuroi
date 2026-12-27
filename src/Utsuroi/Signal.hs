@@ -4,6 +4,7 @@
 module Utsuroi.Signal
   ( Ops(..), cpu, mix, rgbMix, ramp, smooth, smoothSlope, window, cycleAt
   , rampPositive, smoothPositive, smoothSlopePositive, cycleAtPositive, envelopePositive
+  , smoothPositiveWith, envelopePositiveWith
   , envelope, decay, pulse, wave, angleAt, sinAt, cosAt, orbit2, scatter, fractal, ring
   ) where
 
@@ -56,6 +57,14 @@ smoothPositive :: Fractional a => Ops a -> a -> a -> a -> a
 smoothPositive o lo hi x = let t = rampPositive o lo hi x in t*t*(3-2*t)
 {-# INLINE smoothPositive #-}
 
+-- | Delegate a positive-width Hermite ramp to a native backend.
+-- Supply @smoothstep(lo,hi,x)@ with clamped, cubic 0-to-1 interpolation.
+-- The host guarantees @lo < hi@ after conversion to shader precision.
+-- This adapter deliberately emits no arithmetic of its own.
+smoothPositiveWith :: (a -> a -> a -> a) -> a -> a -> a -> a
+smoothPositiveWith kernel lo hi x = kernel lo hi x
+{-# INLINE smoothPositiveWith #-}
+
 -- | As 'smoothSlope', assuming @lo < hi@ in the target precision.
 smoothSlopePositive :: Fractional a => Ops a -> a -> a -> a -> a
 smoothSlopePositive o lo hi x = let t = rampPositive o lo hi x in 6*t*(1-t)/(hi-lo)
@@ -69,9 +78,17 @@ cycleAtPositive o period offset t = fract o ((t-offset)/period)
 -- | The smooth edges alone enforce the time window when both widths
 -- are strictly positive after rounding the endpoint expressions.
 envelopePositive :: Fractional a => Ops a -> a -> a -> a -> a -> a -> a
-envelopePositive o start attack release end t =
-  smoothPositive o start (start+attack) t * (1-smoothPositive o (end-release) end t)
+envelopePositive o = envelopePositiveWith (smoothPositive o)
 {-# INLINE envelopePositive #-}
+
+-- | The two widths must remain positive in the target type. Use
+-- 'smoothPositive' with CPU operations or pass a native smoothstep.
+-- Attack and release are durations. Overlap remains multiplicative.
+envelopePositiveWith :: Num a => (a -> a -> a -> a) -> a -> a -> a -> a -> a -> a
+envelopePositiveWith kernel start attack release end t =
+  smoothPositiveWith kernel start (start+attack) t *
+    (1 - smoothPositiveWith kernel (end-release) end t)
+{-# INLINE envelopePositiveWith #-}
 
 window :: Num a => Ops a -> a -> a -> a -> a
 window o start end t = chooseLT o t start 0 (chooseLT o t end 1 0)

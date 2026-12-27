@@ -25,6 +25,9 @@ main = do
     expect "positive slope" (smoothSlopePositive branchless 0 1 t == smoothSlope ops 0 1 t)
     expect "positive cycle" (cycleAtPositive branchless 1 0.5 t == cycleAt ops 1 0.5 t)
     expect "positive envelope" (envelopePositive branchless 0 1 1 1 t == envelope ops 0 1 1 1 t)
+    let native a b x = let u = max 0 (min 1 ((x-a)/(b-a))) in u*u*(3-2*u)
+    expect "native smoothstep" (smoothPositiveWith native (-1) 3 t == smooth ops (-1) 3 t)
+    expect "native envelope" (envelopePositiveWith native 0 1 1.25 2 t == envelope ops 0 1 1.25 2 t)
   forM_ [0,0.125,0.37,2.5::Double] $ \dt ->
     forM_ [-1,0,0.125,0.5,1,3,7,12.25,35] $ \time -> do
       let ps = burst 2 18 dt 1.5 time
