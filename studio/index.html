@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Utsuroi Studio</title>
+  <link rel="stylesheet" href="studio.css">
+  <script src="score.js" defer></script>
+  <script src="spatial.js" defer></script>
+  <script src="render.js" defer></script>
+  <script src="locale.js" defer></script>
+  <script src="studio.js" defer></script>
+</head>
+<body>
+  <header class="app-header">
+    <h1 class="brand"><span class="crest" aria-hidden="true"><i></i><i></i><i></i><b></b></span>Utsuroi <span class="brand-studio">Studio</span></h1>
+    <div class="header-actions">
+      <div class="button-group">
+        <button type="button" class="icon" id="undo" data-label="undo" data-title="undoTip" disabled><span aria-hidden="true">↶</span></button>
+        <button type="button" class="icon" id="redo" data-label="redo" data-title="redoTip" disabled><span aria-hidden="true">↷</span></button>
+        <button type="button" id="compare" aria-pressed="false" data-title="compareTip"><span class="ab-icon" aria-hidden="true">A│B</span><span data-text="compare">Compare</span></button>
+      </div>
+      <div class="button-group file-actions">
+        <button type="button" id="open-score"><span class="file-icon" aria-hidden="true">↑</span><span data-text="openScore">Open score</span></button>
+        <button type="button" class="primary" id="save-score"><span class="file-icon" aria-hidden="true">↓</span><span data-text="saveScore">Save score</span></button>
+      </div>
+      <button type="button" id="language" data-label="language">日本語</button>
+      <button type="button" class="icon help-button" id="help" data-label="help" data-title="help"><span aria-hidden="true">?</span></button>
+    </div>
+    <input type="file" id="score-file" accept=".json,application/json" hidden>
+    <input type="file" id="runner-file" accept=".json,application/json" hidden>
+  </header>
+
+  <main class="studio-layout">
+    <section class="stage" aria-labelledby="stage-title">
+      <div class="viewport" id="viewport">
+        <canvas id="scene" tabindex="0" data-label="scene" aria-describedby="camera-tip">Interactive 3D view</canvas>
+        <div class="viewport-header">
+          <div class="viewport-heading"><span class="live-dot" aria-hidden="true"></span><h2 id="stage-title" data-text="viewport">Perspective</h2></div>
+          <div class="button-group viewport-actions">
+            <button type="button" id="trails" aria-pressed="true" data-title="trailsTip" data-text="trails">Trails</button>
+            <button type="button" id="grid" aria-pressed="true" data-title="gridTip" data-text="grid">Grid</button>
+            <button type="button" id="frame" data-title="frameTip" data-text="frame">Frame</button>
+            <button type="button" id="png" data-title="pngTip" data-text="png">PNG</button>
+          </div>
+        </div>
+        <div class="compare-overlay" id="compare-overlay" hidden>
+          <span class="reference-label" data-text="reference">A · Reference</span>
+          <span class="current-label" data-text="current">B · Current</span>
+          <div id="split-line"></div>
+          <input type="range" id="split" value="50" min="10" max="90" data-label="split">
+        </div>
+        <div class="viewport-footer">
+          <span id="camera-tip" data-text="cameraTip">Drag to orbit · Scroll to zoom · Click a bead to select</span>
+          <span id="axes-key" aria-hidden="true"><b>X</b><b>Y</b><b>Z</b></span>
+        </div>
+        <output class="view-message" id="view-message" hidden></output>
+      </div>
+
+      <section class="transport" data-label="timeline" aria-label="Timeline">
+        <div class="transport-bar">
+          <div class="transport-buttons">
+            <button type="button" id="rewind" class="icon" data-label="rewind" data-title="rewind"><span class="rewind-icon" aria-hidden="true"></span></button>
+            <button type="button" id="play" class="icon play-button" data-label="pause" data-title="pause" aria-pressed="true"><span class="play-icon" aria-hidden="true"></span></button>
+            <label class="speed-field"><span class="sr-only" data-text="speed">Playback speed</span><select id="speed"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+          </div>
+          <div class="time-readout"><output id="time" for="scrub">0.00</output><span class="time-total" id="time-total">/ 8.00</span><span class="time-unit" data-text="beats">beats</span></div>
+          <button type="button" id="play-run" data-text="playRun" hidden>Play run</button>
+        </div>
+        <div class="timeline">
+          <div class="time-marks" id="time-marks" aria-hidden="true"></div>
+          <input type="range" id="scrub" min="0" max="8" step="any" value="0" data-label="scrub">
+        </div>
+        <div class="phase-track" id="phase-track" hidden>
+          <div class="phase-track-header"><label for="phase-cursor" data-text="entryPhase">Entry phase</label><span id="phase-track-status"></span></div>
+          <div class="phase-track-plot">
+            <canvas id="phase-plot" aria-hidden="true"></canvas>
+            <input type="range" id="phase-cursor" min="0" max="8" step="any" value="0">
+          </div>
+          <div class="phase-legend"><span class="clear-legend" data-text="sampledClear">Sampled clear</span><span class="contact-legend" data-text="sampledContact">Sampled contact</span><span id="phase-resolution"></span></div>
+        </div>
+      </section>
+    </section>
+
+    <aside class="forms panel" aria-labelledby="forms-title">
+      <h2 id="forms-title" class="panel-title" data-text="forms">Forms</h2>
+      <div class="preset-list" id="preset-list">
+        <button type="button" class="preset" data-form="helix" aria-pressed="true"><canvas aria-hidden="true"></canvas><span data-text="helix">Helix</span></button>
+        <button type="button" class="preset" data-form="bloom" aria-pressed="false"><canvas aria-hidden="true"></canvas><span data-text="bloom">Bloom</span></button>
+        <button type="button" class="preset" data-form="torus" aria-pressed="false"><canvas aria-hidden="true"></canvas><span data-text="torus">Torus</span></button>
+        <button type="button" class="preset" data-form="orbit" aria-pressed="false"><canvas aria-hidden="true"></canvas><span data-text="orbit">4D Orbit</span></button>
+      </div>
+      <p class="forms-foot" id="form-description"></p>
+    </aside>
+
+    <aside class="inspector panel" aria-labelledby="inspector-title">
+      <h2 id="inspector-title" class="panel-title" data-text="inspector">Inspector</h2>
+      <div class="tabs" role="tablist" data-label="inspector">
+        <button type="button" id="tab-shape" role="tab" aria-controls="panel-shape" aria-selected="true" data-tab="shape" data-text="shape">Shape</button>
+        <button type="button" id="tab-timing" role="tab" aria-controls="panel-timing" aria-selected="false" tabindex="-1" data-tab="timing" data-text="timing">Timing</button>
+        <button type="button" id="tab-runner" role="tab" aria-controls="panel-runner" aria-selected="false" tabindex="-1" data-tab="runner" data-text="runner">Runner</button>
+      </div>
+      <div class="mobile-preview" id="mobile-preview-wrap" aria-hidden="true"><canvas id="mobile-preview"></canvas></div>
+
+      <div class="tab-panel" id="panel-shape" role="tabpanel" aria-labelledby="tab-shape">
+        <div class="parameter-section">
+          <h3 data-text="structure">Structure</h3>
+          <div id="shape-fields"></div>
+        </div>
+        <div class="parameter-section">
+          <h3 data-text="motion">Motion</h3>
+          <div id="motion-fields"></div>
+          <input class="phase-slider" type="range" id="phase-advance-slider" min="0" max="8" step="any" value="0" data-label="phaseSlider">
+        </div>
+        <div class="parameter-section">
+          <h3 data-text="view">View</h3>
+          <label class="range-field"><span data-text="trailLength">Trail length</span><output id="trail-readout" for="trail-length"></output><input type="range" id="trail-length" value="20" min="2" max="65" step="1"></label>
+          <button type="button" id="set-reference" data-text="setReference">Set A to current score</button>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="panel-timing" role="tabpanel" aria-labelledby="tab-timing" hidden>
+        <div class="parameter-section">
+          <h3 data-text="selection">Selection</h3>
+          <label class="numeric-field"><span data-text="strand">Strand</span><span class="number-cell"><input id="strand-index" type="number" min="0" value="0" step="1"></span></label>
+          <label class="numeric-field"><span data-text="bead">Bead</span><span class="number-cell"><input id="bead-index" type="number" min="0" value="0" step="1"></span></label>
+          <p id="selection-hint" class="hint" data-text="selectionHint">Click a bead in the view, or enter its indices above.</p>
+        </div>
+        <div class="parameter-section">
+          <h3 data-text="delays">Delays</h3>
+          <div id="delay-fields"></div>
+          <div class="delay-formula" data-text="delayFormula">Local beat = beat + phase − strand delay − bead delay</div>
+          <button type="button" id="clear-delays" data-text="clearDelays">Reset selected delays</button>
+        </div>
+        <div class="parameter-section" id="probe-section" hidden>
+          <h3 data-text="atPlayhead">At playhead</h3>
+          <dl class="probe"><dt data-text="position">Position</dt><dd id="probe-position"></dd><dt data-text="velocity">Velocity</dt><dd id="probe-velocity"></dd><dt data-text="beadRadius">Bead radius</dt><dd id="probe-radius"></dd></dl>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="panel-runner" role="tabpanel" aria-labelledby="tab-runner" hidden>
+        <div class="parameter-section runner-overview">
+          <h3 data-text="clearance">Clearance</h3>
+          <label class="check-field"><input id="show-runner" type="checkbox"><span data-text="showRunner">Show runner and entry phases</span></label>
+          <output class="clearance-value" id="clearance-value">—</output>
+          <p class="hint" id="clearance-help" data-text="clearanceHelp">Each phase samples the entire run. Confirm promising entries with the CLI sweep.</p>
+          <div class="path-actions">
+            <button type="button" id="best-entry" data-text="bestEntry" disabled>Use widest entry</button>
+            <button type="button" id="closest-beat" data-text="closestBeat" disabled>Show closest pass</button>
+          </div>
+        </div>
+        <div class="parameter-section">
+          <h3 data-text="path">Runner path</h3>
+          <div id="runner-fields"></div>
+          <details id="waypoints-details">
+            <summary data-text="waypoints">Waypoints</summary>
+            <div id="waypoints"></div>
+            <button type="button" id="add-waypoint" data-text="addWaypoint">Add midpoint</button>
+          </details>
+          <div class="path-actions">
+            <button type="button" id="open-runner" data-text="openRunner">Open path</button>
+            <button type="button" id="save-runner" data-text="saveRunner">Save path</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="app-footer"><p id="status" role="status" aria-live="polite"></p><span id="score-stats"></span></footer>
+
+  <dialog id="shortcuts">
+    <div class="dialog-header"><h2 data-text="help">Controls and shortcuts</h2><button id="close-help" class="icon" type="button" data-label="close">×</button></div>
+    <p data-text="helpIntro"></p>
+    <dl class="shortcut-list" id="shortcut-list"></dl>
+    <p class="hint" data-text="helpFiles"></p>
+  </dialog>
+  <noscript><p class="noscript">Enable JavaScript to use Utsuroi Studio. Utsuroi Studio には JavaScript が必要です。</p></noscript>
+</body>
+</html>
