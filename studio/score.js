@@ -27,7 +27,7 @@
       s[k] = doc[k];
     }
     const n = s.strands, m = s.beads;
-    range(n,1,256,'strands',true);
+    range(n,1,65536,'strands',true);
     range(m,1,2048,'beads',true);
     range(n*m,1,65536,'total beads');
     range(s.spanRadius,.001,10000,'spanRadius');
@@ -53,15 +53,13 @@
     }
     return s;
   }
-  function sample(score, t) {
+  function prepare(score) {
     const s = validate(score);
-    range(t,-1e6,1e6,'beat');
     const {form,strands:n,beads:m,spanRadius:r,height:h,turns,period,core,phase} = s;
     const ds = new Map(s.offsets), ps = new Map(s.pins.map(([i,j,d]) => [i*2048+j,d]));
-    const omega = tau / period, result = [];
-    for (let i=0; i<n; ++i) {
-      const a = tau*i/n, start = t+phase-(ds.get(i) || 0);
-      for (let j=0; j<m; ++j) {
+    const omega = tau / period;
+    function bead(t, i, j) {
+        const a = tau*i/n, start = t+phase-(ds.get(i) || 0);
         const u = tau*j/m, w = omega*(start-(ps.get(i*2048+j) || 0));
         let angle, x, y, z, dx, dy, dz;
         if (form === 'helix') {
@@ -91,10 +89,25 @@
           x = c*px-l*z; z = l*px+c*z;
           dx = c*vx-l*vz; dz = l*vx+c*vz;
         }
-        result.push({key:[i,j], center:[x,y,z], radius:core, velocity:[omega*dx,omega*dy,omega*dz]});
-      }
+        return {key:[i,j], center:[x,y,z], radius:core, velocity:[omega*dx,omega*dy,omega*dz]};
     }
-    return result;
+    function sampleAt(t, indices) {
+      range(t,-1e6,1e6,'beat');
+      if (indices !== undefined) {
+        return indices.map((index) => {
+          range(index, 0, n*m-1, 'bead index', true);
+          const i = Math.floor(index/m);
+          return bead(t, i, index-i*m);
+        });
+      }
+      const result = new Array(n*m);
+      for (let i=0; i<n; ++i) {
+        for (let j=0; j<m; ++j) result[i*m+j] = bead(t, i, j);
+      }
+      return result;
+    }
+    return Object.freeze({sample: sampleAt});
   }
-  globalThis.Utsuroi = Object.freeze({preset, validate, sample});
+  function sample(score, t) { return prepare(score).sample(t); }
+  globalThis.Utsuroi = Object.freeze({preset, validate, prepare, sample});
 })();

@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
 
-  const { clamp, wrap, mix, extent, projector, homeCamera, sameKey, closestGap } = root.UtsuroiSpatial;
+  const { clamp, wrap, mix, extent, projector, homeCamera, sameKey, closestGap, previewIndices, selectionIndices } = root.UtsuroiSpatial;
   const palette = [
     ['#a3f9ce', '#5cf3c2', '#effff2'],
     ['#edce92', '#e7aa62', '#fff1c5'],
@@ -28,18 +28,36 @@
     return { width, height, ratio };
   }
 
+  function plan(indices) {
+    const count = indices.length;
+    return { indices, cache: new Map(), steps: count <= 500 ? 10 : count <= 2000 ? 7 : count <= 6000 ? 5 : 4 };
+  }
+
   function layout(score) {
     if (layouts.has(score)) return layouts.get(score);
     const count = score.strands * score.beads;
-    const stride = Math.max(1, Math.ceil(count / 1400));
-    const indices = Array.from({ length: Math.ceil(count / stride) }, (_, index) => index * stride);
-    const prepared = { count, indices, cache: new Map(), steps: count <= 500 ? 10 : count <= 2000 ? 7 : 5 };
+    const prepared = { count, sampler: root.Utsuroi.prepare(score), preview: plan(previewIndices(score)) };
     layouts.set(score, prepared);
     return prepared;
   }
 
-  function periodicSample(score, time) {
-    return root.Utsuroi.sample(score, Math.abs(time) <= 1000000 ? time : wrap(time, score.period));
+  function drawPlan(score, prepared, selected, solo, full) {
+    if (!solo && full && prepared.preview.indices.length === prepared.count) return prepared.preview;
+    if (!solo && full) {
+      prepared.full ??= plan(Array.from({ length: prepared.count }, (_, index) => index));
+      return prepared.full;
+    }
+    if (!selected || (!solo && prepared.preview.indices.length === prepared.count)) return prepared.preview;
+    if (prepared.focus?.strand === selected[0] && prepared.focus.solo === solo) return prepared.focus.plan;
+    const included = selectionIndices(score, selected);
+    if (!included.length) return prepared.preview;
+    const indices = solo ? included : [...new Set([...prepared.preview.indices, ...included])].sort((a, b) => a - b);
+    prepared.focus = { strand: selected[0], solo, plan: plan(indices) };
+    return prepared.focus.plan;
+  }
+
+  function periodicSample(score, time, indices) {
+    return layout(score).sampler.sample(Math.abs(time) <= 1000000 ? time : wrap(time, score.period), indices);
   }
 
   function trackFrames(score, beat, trailLength, prepared) {
@@ -53,8 +71,8 @@
     for (let index = 0; index < prepared.steps; index += 1) {
       const time = stamp - index;
       if (!prepared.cache.has(time)) {
-        const sampled = periodicSample(score, time * step);
-        prepared.cache.set(time, prepared.indices.map((i) => sampled[i].center));
+        const sampled = periodicSample(score, time * step, prepared.indices);
+        prepared.cache.set(time, sampled.map(({ center }) => center));
       }
       history.push(prepared.cache.get(time));
     }
@@ -156,9 +174,10 @@
     const focusPath = new Path2D();
     let prior = null;
     for (const point of current) {
+      const focused = selected && point && point.key[0] === selected[0];
       if (point && prior && point.key[0] === prior.key[0] && point.key[1] > prior.key[1] &&
-          Math.hypot(point.x - prior.x, point.y - prior.y) < 43) {
-        const path = selected && point.key[0] === selected[0] ? focusPath : paths[point.color];
+          (focused ? point.key[1] === prior.key[1]+1 : Math.hypot(point.x - prior.x, point.y - prior.y) < 43)) {
+        const path = focused ? focusPath : paths[point.color];
         line(path, prior, point);
       }
       prior = point;
@@ -169,8 +188,11 @@
       context.stroke(path);
     });
     if (selected) {
-      context.lineWidth = 1.05;
-      context.strokeStyle = '#f5c38d7f';
+      context.lineWidth = 3.5;
+      context.strokeStyle = '#09191299';
+      context.stroke(focusPath);
+      context.lineWidth = 1.35;
+      context.strokeStyle = '#ffbc70ed';
       context.stroke(focusPath);
     }
   }
@@ -202,7 +224,7 @@
   function points(context, ordered, scale, selected, thumbnails = false) {
     context.globalCompositeOperation = 'screen';
     for (const point of ordered) {
-      const color = sameKey(point.key, selected) ? warm : palette[point.color];
+      const color = selected && selected[0] === point.key[0] ? warm : palette[point.color];
       const radius = point.radius;
       const light = clamp(0.78 + point.depth / scale * 0.19, 0.42, 1);
       const halo = thumbnails ? Math.max(3.2, radius * 2.7) : Math.max(6.5, radius * 3.15);
@@ -282,34 +304,43 @@
   }
 
   function renderFormation(context, width, height, score, beat, settings) {
-    const { camera, scale, selected, hover, backdrop = true, thumbnail = false, path, runnerPosition } = settings;
+    const { camera, scale, selected, hover, backdrop = true, thumbnail = false, path, runnerPosition, solo = false, full = false, guides = true } = settings;
     const project = projector(width, height, scale, camera, thumbnail ? 1.05 : 1);
-    const prepared = layout(score);
-    const sampled = periodicSample(score, beat);
-    const all = prepared.indices.map((index) => {
-      const bead = sampled[index];
+    const prepared = drawPlan(score, layout(score), selected, solo, full);
+    const sampled = periodicSample(score, beat, prepared.indices);
+    const all = sampled.map((bead) => {
       const point = project(bead.center);
       if (!point) return null;
       return { ...point, key: bead.key, radius: clamp(bead.radius * point.pixels, thumbnail ? 0.55 : 0.87, 22), color: bead.key[0] % palette.length };
     });
     const visible = all.filter((point) => inView(point, width, height, 26));
-    const selectedModel = selected ? sampled[selected[0] * score.beads + selected[1]] : null;
-    let selectedPoint = visible.find((point) => sameKey(point.key, selected));
-    if (!selectedPoint && selectedModel && sameKey(selectedModel.key, selected)) {
-      const projected = project(selectedModel.center);
-      if (inView(projected, width, height, 26)) {
-        selectedPoint = { ...projected, key: selected, radius: clamp(selectedModel.radius * projected.pixels, 1, 22), color: selected[0] % palette.length };
-        visible.push(selectedPoint);
-      }
-    }
+    const focus = guides ? selected : null;
+    const selectedModel = focus ? sampled.find((bead) => sameKey(bead.key, focus)) : null;
+    const selectedPoint = focus ? visible.find((point) => sameKey(point.key, focus)) : null;
+    const focusPoints = focus ? visible.filter((point) => point.key[0] === focus[0]) : [];
+    const bodyPoints = focus ? visible.filter((point) => point.key[0] !== focus[0]) : visible;
     if (backdrop && settings.grid) grid(context, project, score, scale, camera, width, height);
     if (settings.trails && !thumbnail) trails(context, trackFrames(score, beat, settings.trailLength, prepared), all, project, width, height);
-    rails(context, all, selected);
-    visible.sort((a, b) => a.depth - b.depth);
-    points(context, visible, scale, selected, thumbnail);
+    rails(context, all, focus);
+    bodyPoints.sort((a, b) => a.depth - b.depth);
+    points(context, bodyPoints, scale, null, thumbnail);
+    if (focusPoints.length) {
+      // Dim the field slightly under the chosen strand so that it reads even
+      // in a dense bloom. The transparent export omits this editing layer.
+      if (!solo) {
+        context.fillStyle = '#07110f25';
+        context.fillRect(0, 0, width, height);
+      }
+      focusPoints.sort((a, b) => a.depth - b.depth);
+      points(context, focusPoints, scale, focus, thumbnail);
+      rails(context, focusPoints.slice().sort((a, b) => a.key[1] - b.key[1]), focus);
+    }
     let runnerReading = null;
-    if (path) runnerReading = runnerTrack(context, path, project, runnerPosition, sampled);
-    if (hover && !sameKey(selected, hover)) selection(context, visible.find((point) => sameKey(point.key, hover)), true);
+    if (path) {
+      const beads = runnerPosition && prepared.indices.length < score.strands * score.beads ? periodicSample(score, beat) : sampled;
+      runnerReading = runnerTrack(context, path, project, runnerPosition, beads);
+    }
+    if (guides && hover && !sameKey(selected, hover)) selection(context, visible.find((point) => sameKey(point.key, hover)), true);
     selection(context, selectedPoint, false);
     return { points: visible, selected: selectedModel, visibleCount: prepared.indices.length, runnerReading };
   }
@@ -325,7 +356,7 @@
       context.beginPath();
       context.rect(0, 0, split, height);
       context.clip();
-      renderFormation(context, width, height, state.reference, state.beat, { ...state, path: null, selected: null, hover: null });
+      renderFormation(context, width, height, state.reference, state.beat, { ...state, path: null, guides: false, hover: null });
       context.restore();
       context.save();
       context.beginPath();
@@ -379,5 +410,10 @@
     context.stroke();
   }
 
-  root.UtsuroiRender = Object.freeze({ fitSurface, periodicSample, scene, thumbnail, phasePlot });
+  function releaseFullPlan(score) {
+    const prepared = layouts.get(score);
+    if (prepared) delete prepared.full;
+  }
+
+  root.UtsuroiRender = Object.freeze({ fitSurface, periodicSample, scene, thumbnail, phasePlot, releaseFullPlan });
 })(globalThis);

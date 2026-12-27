@@ -14,7 +14,7 @@
 <main id="top">
 <section id="hero" class="wrap">
 <div class="intro">
-<div class="kicker"><i></i> HASKELL &nbsp; / &nbsp; VFX STUDIO &nbsp; &nbsp; v0.1</div>
+<div class="kicker"><i></i> HASKELL &nbsp; / &nbsp; VFX STUDIO &nbsp; &nbsp; v0.2</div>
 <h1 data-ja="うつろい">Utsuroi</h1>
 <h2 data-ja="光の花が開く、その半拍をつくる。">A flower of light, a fraction of a beat.</h2>
 <p data-ja="花びらを一枚だけ遅らせる。その隙間に飛び込む。立体の動きをつくり、内側からも試せるエフェクト制作ツールです。">Delay a single petal. Dive through the gap. Compose 3D effects in Haskell or explore them from the inside in an offline studio.</p>
@@ -51,20 +51,20 @@
 <div class="caption"><span class="kicker">02 &nbsp; / &nbsp; AFTERIMAGE</span>
 <h2 id="wakeHeading" data-ja="魚が去った水を描く。">After the fish has gone.</h2>
 <p id="wakeCopy" data-ja="2拍目、鱗から藍色の光がほどけます。魚は右へ泳ぎ去り、半拍後、水に残った光がもう一度だけ尾を振ります。">On beat two, a blue silhouette slips from the scales. Half a beat later, the light left in the water flicks its tail one last time.</p>
-<p data-ja="ひれの位置と速さを受け継いでから、水の流れに任せます。同じ仕組みで、風にほどける種の動きもつくれます。">Release the glow with the fin’s position and velocity, then let the current take over. The same operation can scatter seeds into the air.</p>
-<a class="under" href="https://github.com/M-simplifier/utsuroi/blob/main/src/Utsuroi/Phenomena/Examples.hs"><span data-ja="ふたつの現象のソース">Explore the two effects</span> ↗</a></div>
-<div class="specimen"><div class="picker" id="wakes"><button data-scene="scaleWake" aria-pressed="true" data-ja="残る鱗">Scale wake</button><button data-scene="seedLanterns" data-ja="種の灯">Seed lanterns</button></div>
+<p id="wakeNote" data-ja="ひれの位置と速さを受け継いでから、水の流れに任せます。同じ仕組みで、風にほどける種の動きもつくれます。">Release the glow with the fin’s position and velocity, then let the current take over. The same operation can scatter seeds into the air.</p>
+<a class="under" id="wakeSource" href="https://github.com/M-simplifier/utsuroi/blob/main/src/Utsuroi/Phenomena/Examples.hs"><span data-ja="動きを書いたコード">Read the motion code</span> ↗</a></div>
+<div class="specimen"><div class="picker" id="wakes"><button data-scene="scaleWake" aria-pressed="true" data-ja="残る鱗">Scale wake</button><button data-scene="seedLanterns" data-ja="種の灯">Seeds</button><button data-scene="tideThreads" data-ja="潮の糸">Tide</button></div>
 <canvas id="shoal" role="img" aria-label="Light leaving its source" data-ja-label="光が発生源から離れる様子"></canvas>
 <div class="transport"><button class="play" id="fishPlay">Ⅱ</button><input id="fishBeat" type="range" min="0" max="5" step="any" value="2.75" aria-label="Scene beat" data-ja-label="場面の拍"><output id="fishRead">2.75</output></div>
 </div></section>
 <section class="wrap" id="library"><span class="kicker">03 &nbsp; / &nbsp; TOOLKIT</span>
 <h2 data-ja="手を動かしてみる。">Make it yours.</h2>
 <div class="shelf">
-<div><b>01</b><h3 data-ja="試写室で直す">Edit a petal</h3>
-<p data-ja="時間を止め、光の粒をひとつ選び、遅れを変えて比較します。編集した形はJSONで手元に保存できます。">Pause the scene. Pick a bead, delay it, compare, then save the score as JSON. It stays on your machine.</p>
-<a class="under open" href="studio/index.html"><span data-ja="試写室を開く">Launch Studio</span> ↗</a></div>
+<div><b>01</b><h3 data-ja="1万枚のうち、1枚。">One in ten thousand.</h3>
+<p data-ja="選んだ花びらの時間だけを動かし、元の花と見比べます。動きはJSONに、映像の素材は透過PNGの連番に保存できます。">Delay a single petal and compare it with the original. Save your motion as JSON or export transparent PNG frames for a film.</p>
+<a class="under" id="petals" href="studio/index.html?study=petals"><span data-ja="1万枚を開く">Open 10,000 petals</span> ↗</a></div>
 <div><b>02</b><h3 data-ja="コマンドで調べる">Inspect from a shell</h3>
-<p data-ja="軌道を渡して、今より広い隙間が開く時刻を探します。MCPからも同じ計算を呼び出せます。">Pass a route to the CLI to look for a wider opening. Call the same engine from an MCP client.</p>
+<p data-ja="ふたつの走路をどちらも通せるように、動かしてよい花びらを指定して時間差を逆算します。MCPでも使えます。">Protect your favourite petals. Let the CLI or an MCP client find the smallest set of delays that opens both paths.</p>
 <a class="under" href="https://github.com/M-simplifier/utsuroi/blob/main/docs/cli.md">CLI / MCP ↗</a></div>
 <div><b>03</b><h3 data-ja="関数から組み立てる">Compose in Haskell</h3>
 <p data-ja="自分の式で曲線を編み、光をまとわせ、ゲームの時刻で動かします。描画と接触には同じ軌道を使えます。">Weave ribbons from your own equations and move them on a game clock. Share trajectories between rendering and collision.</p>
@@ -72,9 +72,10 @@
 </div>
 </section>
 <section class="wrap" id="get">
-<div><span class="kicker">DOWNLOAD &nbsp; / &nbsp; v0.1.0.0</span><h2 data-ja="光を連れて帰る。">Take the light with you.</h2>
+<div><span class="kicker">DOWNLOAD &nbsp; / &nbsp; v0.2.0.0</span><h2 data-ja="光を連れて帰る。">Take the light with you.</h2>
 <p data-ja="Windows x64版は試写室とコマンドラインツールを同梱しています。展開後、studio/index.html を開いてください。実行ファイルは未署名です。">The Windows x64 ZIP contains Studio and the CLI. Extract it and open studio/index.html to start. The executable is unsigned.</p></div>
-<div class="endlinks"><a class="cta" id="download" href="https://github.com/M-simplifier/utsuroi/releases/tag/v0.1.0.0"><span data-ja="Windows 版とソース">Windows &amp; source</span> <b>↗</b></a>
+<div class="endlinks"><a class="cta" id="download" href="https://github.com/M-simplifier/utsuroi/releases/download/v0.2.0.0/utsuroi-0.2.0.0-windows-x64.zip"><span>Windows x64 · ZIP</span> <b>↓</b></a>
+<a class="under" href="https://github.com/M-simplifier/utsuroi/releases/tag/v0.2.0.0"><span data-ja="ソースと照合値">Source &amp; checksums</span> ↗</a>
 <a class="under" href="https://github.com/M-simplifier/utsuroi/issues"><span data-ja="質問・ご要望">Questions &amp; feedback</span> ↗</a></div>
 </section>
 </main>

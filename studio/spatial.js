@@ -43,6 +43,26 @@
     return Boolean(a && b && a[0] === b[0] && a[1] === b[1]);
   }
 
+  // Keep whole strands when they fit. Sampling the flat bead list at a fixed
+  // stride can repeatedly pick the same bead in every strand.
+  function previewIndices(score, budget = 1400) {
+    const perStrand = Math.min(score.beads, budget);
+    const strandStep = Math.max(1, Math.ceil(score.strands / Math.floor(budget / perStrand)));
+    const drawnStrands = Math.ceil(score.strands / strandStep);
+    const beadStep = Math.max(1, Math.ceil(score.beads / Math.floor(budget / drawnStrands)));
+    const indices = [];
+    for (let strand = 0; strand < score.strands; strand += strandStep) {
+      for (let bead = 0; bead < score.beads; bead += beadStep) indices.push(strand * score.beads + bead);
+    }
+    return indices;
+  }
+
+  function selectionIndices(score, key) {
+    if (!key || key[0] < 0 || key[0] >= score.strands || key[1] < 0 || key[1] >= score.beads) return [];
+    const start = key[0] * score.beads;
+    return Array.from({ length: score.beads }, (_, bead) => start + bead);
+  }
+
   function pick(points, x, y) {
     let best = null;
     let bestDistance = Infinity;
@@ -176,7 +196,7 @@
   }
 
   root.UtsuroiSpatial = Object.freeze({
-    clamp, wrap, mix, extent, homeCamera, projector, sameKey, pick,
+    clamp, wrap, mix, extent, homeCamera, projector, sameKey, previewIndices, selectionIndices, pick,
     createRunner, pathFromJson, pathToJson, shiftPath, endBeat, duration, pointAt, closestGap,
     samplingPlan, pathSampleTimes, phaseProbe,
   });

@@ -7,6 +7,7 @@
   const Engine = globalThis.Utsuroi;
   const S = globalThis.UtsuroiSpatial;
   const Render = globalThis.UtsuroiRender;
+  const Film = globalThis.UtsuroiFilm;
   const query = new URLSearchParams(location.search);
   const formNames = ['helix', 'bloom', 'torus', 'orbit'];
   let lang = query.get('lang') || readLanguage() || navigator.language;
@@ -28,12 +29,14 @@
     for (const button of $$('button')) button.disabled = true;
   }
 
-  if (!Engine || !S || !Render || !strings) { fail('noSampler'); return; }
+  if (!Engine || !S || !Render || !Film || !strings) { fail('noSampler'); return; }
   if (!$('scene').getContext('2d')) { fail('noCanvas'); return; }
 
   const dive = query.get('study') === 'dive';
-  const initialForm = dive ? 'bloom' : formNames.includes(query.get('form')) ? query.get('form') : 'helix';
-  const initialScore = Engine.preset(initialForm);
+  const petals = query.get('study') === 'petals';
+  const initialForm = (dive || petals) ? 'bloom' : formNames.includes(query.get('form')) ? query.get('form') : 'helix';
+  const petalScore = () => Engine.validate({ ...Engine.preset('bloom'), strands: 10000, beads: 6, core: 0.036 });
+  const initialScore = petals ? petalScore() : Engine.preset(initialForm);
   const presets = new Map(formNames.map((name) => [name, Engine.preset(name)]));
   let model = { score: initialScore, reference: initialScore, runner: S.createRunner(initialScore), runnerEdited: false };
   if (dive) {
@@ -48,7 +51,7 @@
     beat: 0, playing: !matchMedia('(prefers-reduced-motion: reduce)').matches,
     mode: 'loop', speed: 1, camera: S.homeCamera(initialForm),
     compare: false, split: 0.5, grid: true, trails: true, trailLength: 0.20,
-    runner: false, runnerVisited: false, selected: null, hover: null, tab: 'shape',
+    runner: false, runnerVisited: false, selected: null, hover: null, solo: false, tab: 'shape',
   };
   const past = [];
   const future = [];
@@ -164,6 +167,7 @@
     $('compare-overlay').hidden = !view.compare;
     $('grid').setAttribute('aria-pressed', String(view.grid));
     $('trails').setAttribute('aria-pressed', String(view.trails));
+    $('solo').setAttribute('aria-pressed', String(view.solo));
     $('show-runner').checked = view.runner;
     $('play-run').hidden = !view.runner;
     $('phase-track').hidden = !view.runner;
@@ -207,7 +211,10 @@
     const old = model;
     model = next;
     if (old.score.form !== next.score.form) view.camera = S.homeCamera(next.score.form);
-    if (view.selected && (view.selected[0] >= model.score.strands || view.selected[1] >= model.score.beads)) view.selected = null;
+    if (view.selected && (view.selected[0] >= model.score.strands || view.selected[1] >= model.score.beads)) {
+      view.selected = null;
+      view.solo = false;
+    }
     if (old.score !== next.score || old.runner !== next.runner) {
       if (view.mode === 'run') {
         const [start, end] = timelineWindow();
@@ -321,6 +328,7 @@
     const runner = model.runnerEdited ? model.runner : S.createRunner(score);
     view.selected = null;
     view.hover = null;
+    view.solo = false;
     commit({ ...model, score, reference: score, runner });
     setStatus(note, { formName: score.form });
   }
@@ -328,6 +336,7 @@
   function selectBead(key, reveal = false) {
     view.selected = key;
     view.hover = null;
+    if (!key) view.solo = false;
     if (reveal) {
       setPlaying(false);
       openTab('timing');
@@ -336,6 +345,22 @@
     else if (status.key === 'selected') setStatus('ready');
     syncControls();
     mark();
+  }
+
+  function showPetalStudy() {
+    if (view.runner) showRunner(false);
+    view.camera = S.homeCamera('bloom');
+    seek(0);
+    selectBead([4321, 2], true);
+    setStatus('petalStudyReady');
+  }
+
+  function selectSavedTiming(score) {
+    if (score.pins.length === 1 && score.offsets.every(([strand]) => strand === score.pins[0][0])) {
+      selectBead(score.pins[0].slice(0, 2), true);
+    } else if (score.pins.length === 0 && score.offsets.length === 1) {
+      selectBead([score.offsets[0][0], 0], true);
+    }
   }
 
   function delayFor(field) {
@@ -456,7 +481,7 @@
 
   function createFields() {
     const structure = [
-      ['strands', 1, 256, '', true], ['beads', 1, 2048, '', true],
+      ['strands', 1, 65536, '', true], ['beads', 1, 2048, '', true],
       ['spanRadius', 0.001, 10000, 'm'], ['height', 0, 10000, 'm'], ['turns', -64, 64, ''], ['core', 0.0001, 1000, 'm'],
     ];
     const motion = [['period', 0.01, 100000, 'beatShort'], ['phase', -1000000, 1000000, 'beatShort']];
@@ -620,7 +645,7 @@
     const { strands, beads } = model.score;
     const total = strands * beads;
     const shown = lastDraw.visibleCount;
-    const stats = tr(shown < total ? 'subset' : 'stats', { strands, total, shown });
+    const stats = tr(view.solo ? 'soloStats' : shown < total ? 'subset' : 'stats', { strands, total, shown });
     if (stats !== lastStats) {
       $('score-stats').textContent = stats;
       lastStats = stats;
@@ -684,8 +709,12 @@
     try {
       const text = (await file.text()).replace(/^\uFEFF/, '');
       const data = JSON.parse(text);
-      if (kind === 'score') loadScore(Engine.validate(data), 'openedScore');
-      else {
+      if (kind === 'score') {
+        const score = Engine.validate(data);
+        loadScore(score, 'openedScore');
+        selectSavedTiming(score);
+        setStatus('openedScore');
+      } else {
         const runner = S.pathFromJson(data);
         commit({ ...model, runner, runnerEdited: true });
         openTab('runner');
@@ -710,7 +739,7 @@
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
     Render.scene(canvas, { width, height, ratio }, {
-      ...state, grid: false, reference: null, selected: null, hover: null, path: null, backdrop: false,
+      ...state, grid: false, reference: null, guides: false, hover: null, path: null, backdrop: false,
     });
     canvas.toBlob((png) => {
       if (!png) { setStatus('pngError', {}, 'error'); return; }
@@ -819,7 +848,7 @@
 
   function bindKeys() {
     document.addEventListener('keydown', (event) => {
-      if (event.defaultPrevented || $('shortcuts').open || event.altKey) return;
+      if (event.defaultPrevented || $('shortcuts').open || $('film').open || event.altKey) return;
       const tag = event.target.tagName;
       if (tag === 'INPUT' || tag === 'SELECT') return;
       const key = event.key.toLowerCase();
@@ -872,6 +901,22 @@
     on('trails', 'click', () => toggleView('trails'));
     on('frame', 'click', newCamera);
     on('png', 'click', savePng);
+    const film = Film.bind({
+      translate: tr,
+      snapshot: () => ({ ...renderState(), camera: { ...view.camera }, filmRange: timelineWindow() }),
+      freeze: () => { const playing = view.playing; setPlaying(false); return playing; },
+      restore: (playing) => setPlaying(playing),
+      download,
+      saved: (frames) => setStatus('filmSaved', { frames }),
+    });
+    on('sequence', 'click', film.open);
+    on('petal-study', 'click', () => { loadScore(petalScore(), 'loaded'); showPetalStudy(); });
+    on('solo', 'click', () => {
+      if (!view.selected) selectBead([0, 0]);
+      view.solo = !view.solo;
+      syncControls();
+      mark();
+    });
     on('open-score', 'click', () => $('score-file').click());
     on('score-file', 'change', (event) => openJson(event, 'score'));
     on('save-score', 'click', () => saveJson(model.score, `utsuroi-${model.score.form}.json`, 'savedScore'));
@@ -947,6 +992,7 @@
     view.camera = {yaw:.56,pitch:.27,zoom:1.23};
     seek(model.runner.entry+.75);
   }
+  if (petals) showPetalStudy();
 
   const resize = new ResizeObserver(() => {
     for (const button of $$('.preset')) Render.thumbnail(button.querySelector('canvas'), presets.get(button.dataset.form));
