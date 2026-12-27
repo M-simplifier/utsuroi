@@ -4,6 +4,7 @@ import Control.Monad (forM_, unless)
 import Data.Either (isLeft)
 import Utsuroi
 import Utsuroi.Cue
+import qualified Utsuroi.Array as A
 
 assert :: String -> Bool -> IO ()
 assert label ok = unless ok (fail label)
@@ -40,4 +41,17 @@ main = do
   assert "short exposure" (interval q 0 3 == Just (1,2) && activeSegments q 0 3 == segments helix 0 1)
   assert "half open" (null (activeSegments q 2 3) && null (activeSegments q 0 1))
   assert "decoration" (not (any solid (lights decoration 1)) && null (activeSegments decoration 0 3))
+  let bottom = V3 0 (-15) 0
+      top = V3 0 15 0
+  row <- either fail pure (A.curtain 0.39 0.20 bottom top)
+  wall <- either fail pure (arrayCue row Solid 2 1 3 0.5)
+  let centres = map (center . body) (lights wall 2)
+  assert "rail endpoint and spacing" (take 1 centres == [bottom] && take 1 (reverse centres) == [top]
+    && all (\(a,b) -> norm (sub a b) / 2 <= sqrt (0.39*0.39 - 0.2*0.2)) (zip centres (drop 1 centres)))
+  wheel <- either fail pure (A.fan 4 2 0.2 1 2 (2*pi) >>= A.move (V3 0 0 0) (V3 0 1 0) (V3 0 2 0) (pi/2))
+  let near p q' = norm (sub p q') < 1e-10
+  assert "fan velocity and pivot" (case A.sampleArray wheel 1 of
+    b:_ -> near (center b) (V3 0 1 (-1)) && near (velocity b) (V3 (-pi/2) 1 0)
+    [] -> False)
+  assert "no false coverage" (isLeft (A.curtain 1 1 bottom top) && isLeft (A.line 1 1 bottom top))
   putStrLn "Geometry, derivatives, bounds, stable edits and activation passed."

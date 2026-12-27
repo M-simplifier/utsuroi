@@ -11,7 +11,34 @@ maintainer: M-simplifier
 build-type: Simple
 homepage: https://m-simplifier.github.io/utsuroi/
 bug-reports: https://github.com/M-simplifier/utsuroi/issues
-extra-source-files: README.md CONTRIBUTING.md
+extra-source-files:
+  README.md
+  CONTRIBUTING.md
+  docs/*.md
+  examples/*.hs
+  examples/*.json
+  site/*.html
+  site/*.svg
+  site/*.js
+  site/*.css
+  studio/*.css
+  studio/*.html
+  studio/*.js
+  test/*.py
+  test/*.cjs
+  tools/*.mjs
+  tools/windows/*.ps1
+  tools/windows/*.md
+  licenses/*.md
+  licenses/windows/*.txt
+  licenses/windows/*.json
+  integrations/hgio/LICENSE
+  integrations/hgio/*.cabal
+  integrations/hgio/cabal.project
+  integrations/hgio/app/*.hs
+  integrations/hgio/src/Utsuroi/*.hs
+  integrations/hgio/src/Utsuroi/HGIO/*.hs
+  integrations/hgio/test/*.hs
 
 source-repository head
   type: git
@@ -22,7 +49,10 @@ common checked
   ghc-options: -Wall -Wcompat -Wincomplete-record-updates
   build-depends:
     base >=4.18 && <4.23,
-    containers >=0.6 && <0.9
+    containers >=0.6 && <0.9,
+    array >=0.5 && <0.6,
+    bytestring >=0.11 && <0.13,
+    text >=2.0 && <2.2
 
 library
   import: checked
@@ -33,10 +63,82 @@ library
     Utsuroi.Signal
     Utsuroi.Trace
     Utsuroi.Layer
+    Utsuroi.Array
+    Utsuroi.Clearance
+    Utsuroi.Passage
+    Utsuroi.Phenomena
+    Utsuroi.Phenomena.Examples
+    Utsuroi.Clock
+    Utsuroi.Geometry
+    Utsuroi.Json
+  other-modules: Utsuroi.Json.Value
+
+executable utsuroi
+  import: checked
+  hs-source-dirs: app
+  main-is: Main.hs
+  other-modules: Utsuroi.Command Utsuroi.Mcp Paths_utsuroi
+  autogen-modules: Paths_utsuroi
+  build-depends: utsuroi
+
+executable silk
+  import: checked
+  hs-source-dirs: examples
+  main-is: Silk.hs
+  build-depends: utsuroi
 
 test-suite score
   import: checked
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: ScoreMain.hs
+  build-depends: utsuroi
+
+test-suite clearance
+  import: checked
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: ClearanceMain.hs
+  build-depends: utsuroi
+
+test-suite clock
+  import: checked
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: ClockMain.hs
+  build-depends: utsuroi
+
+test-suite geometry
+  import: checked
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: GeometryMain.hs
+  build-depends: utsuroi
+
+test-suite json
+  import: checked
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: JsonMain.hs
+  build-depends: utsuroi
+
+test-suite passage
+  import: checked
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: PassageMain.hs
+  build-depends: utsuroi
+
+test-suite phenomena
+  import: checked
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: PhenomenaMain.hs
+  build-depends: utsuroi
+
+test-suite performance
+  import: checked
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: PerformanceMain.hs
   build-depends: utsuroi

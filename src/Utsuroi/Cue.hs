@@ -1,22 +1,31 @@
 -- | Schedule a score once. Forecast and afterglow carry no collision.
 -- All windows are half open. The score's local beat is zero at 'onset'.
 module Utsuroi.Cue
-  ( Cue, cue, onset, end, Role(..), Stage(..), Light(..)
+  ( Cue, cue, arrayCue, onset, end, Role(..), Stage(..), Light(..)
   , stageAt, lights, activeSegments, interval
   ) where
 
 import Utsuroi
+import Utsuroi.Array (Formation, sampleArray)
 
 -- | In a decorative score the live core is visible but never solid.
 data Role = Solid | Decorative deriving (Eq,Show)
 data Stage = Forecast | Live | Afterglow deriving (Eq,Show)
-data Cue = Cue !Pattern !Role !Beat !Beat !Beat !Beat
+data Cue = Cue !(Beat -> [Bead]) !Role !Beat !Beat !Beat !Beat
 
 -- | Score, role, start of live motion, lead-in, live duration, fade-out.
 -- The 'Score' itself keeps moving in all three phases.
 cue :: Score -> Role -> Beat -> Beat -> Beat -> Beat -> Either String Cue
 cue s role start lead duration fade = do
   p <- compile s
+  schedule (frame p) role start lead duration fade
+
+-- | A line, fan or custom placement on the same half-open timeline.
+arrayCue :: Formation -> Role -> Beat -> Beat -> Beat -> Beat -> Either String Cue
+arrayCue = schedule . sampleArray
+
+schedule :: (Beat -> [Bead]) -> Role -> Beat -> Beat -> Beat -> Beat -> Either String Cue
+schedule p role start lead duration fade = do
   let a = start-lead
       b = start+duration
       c = b+fade
@@ -53,7 +62,7 @@ lights q@(Cue p role a b c d) t = case stageAt q t of
           Live | role == Solid -> (V3 1 0.41 0.15, 1)
                | otherwise -> (V3 0.4 1 0.78, 0.85)
           Afterglow -> (V3 0.72 0.49 1, (d-t)/(d-c))
-    in [Light x st (st == Live && role == Solid) colour power | x <- frame p (t-b)]
+    in [Light x st (st == Live && role == Solid) colour power | x <- p (t-b)]
 
 -- | Clip a forward simulation step @[from,to)@ to its solid subinterval.
 -- An endpoint at 'end' is a limit only, never a new contact.
@@ -68,4 +77,4 @@ interval (Cue _ role _ b c _) from to
 activeSegments :: Cue -> Beat -> Beat -> [(Bead,Bead)]
 activeSegments q@(Cue p _ _ b _ _) from to = case interval q from to of
   Nothing -> []
-  Just (x,y) -> zip (frame p (x-b)) (frame p (y-b))
+  Just (x,y) -> zip (p (x-b)) (p (y-b))

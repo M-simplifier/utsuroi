@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Utsuroi · うつろい — Sculpt motion in space and time</title>
+<meta name="description" content="An open-source Haskell toolkit and offline studio for composing 3D effects, shaping motion and finding a path through light.">
+<meta name="theme-color" content="#06161c">
+<link rel="icon" href="emblem.svg" type="image/svg+xml"><link rel="stylesheet" href="main.css">
+<script src="studio/score.js" defer></script><script src="plates.js" defer></script><script src="main.js" defer></script>
+</head>
+<body>
+<header class="wrap"><a class="wordmark" href="#top"><img width="36" height="36" alt="" src="emblem.svg">Utsuroi</a>
+<nav><a href="#passage" data-ja="実験室">Studies</a><a href="#library" data-ja="使い方">Guide</a><a href="https://github.com/M-simplifier/utsuroi">GitHub ↗</a><button id="lang">日本語</button></nav></header>
+<main id="top">
+<section id="hero" class="wrap">
+<div class="intro">
+<div class="kicker"><i></i> HASKELL &nbsp; / &nbsp; VFX STUDIO &nbsp; &nbsp; v0.1</div>
+<h1 data-ja="うつろい">Utsuroi</h1>
+<h2 data-ja="光の花が開く、その半拍をつくる。">A flower of light, a fraction of a beat.</h2>
+<p data-ja="花びらを一枚だけ遅らせる。その隙間に飛び込む。立体の動きをつくり、内側からも試せるエフェクト制作ツールです。">Delay a single petal. Dive through the gap. Compose 3D effects in Haskell or explore them from the inside in an offline studio.</p>
+<div class="actions"><a class="cta open" href="studio/index.html"><span data-ja="試写室を開く">Open Studio</span><b>↗</b></a>
+<a class="quiet" href="#get"><span data-ja="ダウンロード">Download</span> ↓</a></div>
+</div>
+<div id="instrument">
+<canvas id="sculpture" role="img" aria-label="A kinetic light sculpture" data-ja-label="動く光の彫刻"></canvas>
+<div class="crosshair" aria-hidden="true"></div>
+<div class="corner-label"><span data-ja="視点をドラッグ">DRAG TO ORBIT</span> &nbsp; ⤧</div>
+<div class="console">
+<div class="transport"><button class="play" id="toggle">Ⅱ</button><input id="scrub" type="range" min="0" max="8" step="any" value="0" aria-label="Beat" data-ja-label="拍"><output id="beat">0.00</output></div>
+<div class="picker" id="forms">
+<button data-form="bloom" aria-pressed="true" data-ja="花">Bloom</button><button data-form="helix" data-ja="二重螺旋">Helix</button><button data-form="torus" data-ja="結び目">Torus</button><button data-form="orbit" data-ja="四次元">Orbit 4D</button>
+</div></div></div>
+</section>
+<section class="study wrap" id="passage">
+<div class="caption"><span class="kicker">01 &nbsp; / &nbsp; NEGATIVE SPACE</span>
+<h2 data-ja="隙間を、先に描く。">Start with the gap.</h2>
+<p data-ja="半径47 cmの球が、8枚の花びらの間を1.5拍で降ります。軌道はそのまま、花が開く時刻をずらしてください。">A sphere with a 47 cm radius dives through eight petals in 1½ beats. Keep the dive fixed and change when the flower opens.</p>
+<p data-ja="色の帯はHaskellで計算した結果です。全384粒と球の距離を、通過中の時刻と開始位相の両方にわたって調べました。境界で判定できない幅も残しています。">The Haskell solver checks all 384 beads throughout the dive and over ranges of starting phases. Narrow, uncertain intervals stay visible at the boundaries.</p>
+<a class="under" href="https://github.com/M-simplifier/utsuroi/blob/main/examples/Passage.hs"><span data-ja="計算に使ったコード">Read the calculation</span> ↗</a>
+</div>
+<div class="specimen"><div class="readout"><span class="mono" data-ja="花の開始位相">START PHASE</span><output id="result" aria-live="polite"></output></div>
+<canvas id="dive" role="img" aria-label="A sphere crossing the flower" data-ja-label="球が花を通過する様子"></canvas>
+<div class="phase-controls">
+<div class="track"><div id="bands"></div><input type="range" min="0" step="0.001" max="1" value=".28" id="phase" aria-label="Phase" data-ja-label="開始位相"></div>
+<div class="legend"><span class="Blocked" data-ja="接触">Contact</span><span class="Unresolved" data-ja="未確定">Uncertain</span><span class="Clear" data-ja="通過">Clear</span></div>
+<div class="shortcuts"><button data-at="0" data-ja="0拍で見る">Try 0</button><button data-at=".28" data-ja="0.28拍で見る">Try 0.28</button><button class="play" id="divePlay">Ⅱ</button></div>
+</div></div>
+</section>
+
+<section class="study wrap reverse" id="wake">
+<div class="caption"><span class="kicker">02 &nbsp; / &nbsp; AFTERIMAGE</span>
+<h2 id="wakeHeading" data-ja="魚が去った水を描く。">After the fish has gone.</h2>
+<p id="wakeCopy" data-ja="2拍目、鱗から藍色の光がほどけます。魚は右へ泳ぎ去り、半拍後、水に残った光がもう一度だけ尾を振ります。">On beat two, a blue silhouette slips from the scales. Half a beat later, the light left in the water flicks its tail one last time.</p>
+<p data-ja="ひれの位置と速さを受け継いでから、水の流れに任せます。同じ仕組みで、風にほどける種の動きもつくれます。">Release the glow with the fin’s position and velocity, then let the current take over. The same operation can scatter seeds into the air.</p>
+<a class="under" href="https://github.com/M-simplifier/utsuroi/blob/main/src/Utsuroi/Phenomena/Examples.hs"><span data-ja="ふたつの現象のソース">Explore the two effects</span> ↗</a></div>
+<div class="specimen"><div class="picker" id="wakes"><button data-scene="scaleWake" aria-pressed="true" data-ja="残る鱗">Scale wake</button><button data-scene="seedLanterns" data-ja="種の灯">Seed lanterns</button></div>
+<canvas id="shoal" role="img" aria-label="Light leaving its source" data-ja-label="光が発生源から離れる様子"></canvas>
+<div class="transport"><button class="play" id="fishPlay">Ⅱ</button><input id="fishBeat" type="range" min="0" max="5" step="any" value="2.75" aria-label="Scene beat" data-ja-label="場面の拍"><output id="fishRead">2.75</output></div>
+</div></section>
+<section class="wrap" id="library"><span class="kicker">03 &nbsp; / &nbsp; TOOLKIT</span>
+<h2 data-ja="手を動かしてみる。">Make it yours.</h2>
+<div class="shelf">
+<div><b>01</b><h3 data-ja="試写室で直す">Edit a petal</h3>
+<p data-ja="時間を止め、光の粒をひとつ選び、遅れを変えて比較します。編集した形はJSONで手元に保存できます。">Pause the scene. Pick a bead, delay it, compare, then save the score as JSON. It stays on your machine.</p>
+<a class="under open" href="studio/index.html"><span data-ja="試写室を開く">Launch Studio</span> ↗</a></div>
+<div><b>02</b><h3 data-ja="コマンドで調べる">Inspect from a shell</h3>
+<p data-ja="軌道を渡して、今より広い隙間が開く時刻を探します。MCPからも同じ計算を呼び出せます。">Pass a route to the CLI to look for a wider opening. Call the same engine from an MCP client.</p>
+<a class="under" href="https://github.com/M-simplifier/utsuroi/blob/main/docs/cli.md">CLI / MCP ↗</a></div>
+<div><b>03</b><h3 data-ja="関数から組み立てる">Compose in Haskell</h3>
+<p data-ja="自分の式で曲線を編み、光をまとわせ、ゲームの時刻で動かします。描画と接触には同じ軌道を使えます。">Weave ribbons from your own equations and move them on a game clock. Share trajectories between rendering and collision.</p>
+<a class="under" href="https://github.com/M-simplifier/utsuroi/blob/main/docs/geometry.md"><span data-ja="形を作る">Geometry</span> ↗</a>　<a class="under" href="https://github.com/M-simplifier/utsuroi/blob/main/docs/hgio.md">HGIO ↗</a></div>
+</div>
+</section>
+<section class="wrap" id="get">
+<div><span class="kicker">DOWNLOAD &nbsp; / &nbsp; v0.1.0.0</span><h2 data-ja="光を連れて帰る。">Take the light with you.</h2>
+<p data-ja="Windows x64版は試写室とコマンドラインツールを同梱しています。展開後、studio/index.html を開いてください。実行ファイルは未署名です。">The Windows x64 ZIP contains Studio and the CLI. Extract it and open studio/index.html to start. The executable is unsigned.</p></div>
+<div class="endlinks"><a class="cta" id="download" href="https://github.com/M-simplifier/utsuroi/releases/tag/v0.1.0.0"><span data-ja="Windows 版とソース">Windows &amp; source</span> <b>↗</b></a>
+<a class="under" href="https://github.com/M-simplifier/utsuroi/issues"><span data-ja="質問・ご要望">Questions &amp; feedback</span> ↗</a></div>
+</section>
+</main>
+<footer class="wrap"><span>© 2026 Masaya Shirasawa</span><a href="https://github.com/M-simplifier/utsuroi/blob/main/LICENSE">MIT License</a><a href="https://github.com/M-simplifier/utsuroi">GitHub ↗</a></footer>
+</body></html>
