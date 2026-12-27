@@ -12,6 +12,10 @@ main = do
   let ops = cpu :: Ops Double
   expect "hard edges" (map (envelope ops 1 0 0 3) [0,1,2,3] == [0,1,1,0])
   expect "negative cycle" (cycleAt ops 2 1 0.5 == 0.75)
+  forM_ [-3,-1.25,0,0.5,1,1.25,3::Double] $ \t -> do
+    expect "radians" (abs (sinAt pi (pi/2) t - cosAt pi 0 t) < 1e-12)
+    expect "cycles" (wave 0.5 0.1 t == sinAt pi 0.1 t)
+  expect "no cancellation of angular speed" (angleAt 0.000001 1000 (1000000::Float) == 1001)
   expect "smooth" (smooth ops 0 1 0.5 == 0.5 && smoothSlope ops 0 1 0.5 == 1.5)
   expect "overlap" (envelope ops 0 1 1 1 0.5 == 0.25)
   forM_ [0,0.125,0.37,2.5::Double] $ \dt ->

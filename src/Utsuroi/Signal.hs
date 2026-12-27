@@ -3,7 +3,7 @@
 -- both branches may run, so divisors are safe even for a hard edge.
 module Utsuroi.Signal
   ( Ops(..), cpu, mix, rgbMix, ramp, smooth, smoothSlope, window, cycleAt
-  , envelope, decay, pulse, wave, orbit2, scatter, fractal, ring
+  , envelope, decay, pulse, wave, angleAt, sinAt, cosAt, orbit2, scatter, fractal, ring
   ) where
 
 import Data.Bits (shiftR, xor)
@@ -65,7 +65,21 @@ pulse :: Floating a => a -> a -> a -> a
 pulse centre sharpness x = let d = x-centre in exp (negate sharpness*d*d)
 
 wave :: Floating a => a -> a -> a -> a
-wave cycles radians t = sin (2*pi*cycles*t+radians)
+wave cycles = sinAt (2*pi*cycles)
+{-# INLINE wave #-}
+
+-- | Angular speed in radians per time unit, initial angle, time.
+-- No conversion to cycles. Suitable for a single multiply and add in
+-- a shader, without subtracting two nearly equal angles.
+angleAt :: Num a => a -> a -> a -> a
+angleAt speed initial t = initial + speed*t
+{-# INLINE angleAt #-}
+
+sinAt, cosAt :: Floating a => a -> a -> a -> a
+sinAt speed initial t = sin (angleAt speed initial t)
+cosAt speed initial t = cos (angleAt speed initial t)
+{-# INLINE sinAt #-}
+{-# INLINE cosAt #-}
 
 orbit2 :: Floating a => a -> (a,a) -> (a,a)
 orbit2 angle (x,y) = (c*x-s*y,s*x+c*y)
