@@ -110,7 +110,8 @@ try {
     $stage = [IO.Directory]::CreateDirectory((Join-Path $scratch 'package')).FullName
     $sourceZip = Join-Path $scratch 'tracked.zip'
     $releasePaths = @('LICENSE', 'README.md', 'README.ja.md', 'CHANGELOG.md', 'CONTRIBUTING.md',
-        'docs', 'examples', 'licenses', 'studio')
+        'docs', 'examples', 'licenses', 'studio', 'integrations', 'src', 'app', 'site',
+        'tools', 'test', 'utsuroi.cabal', 'cabal.project')
     $members = @((& $git -C $root ls-tree --name-only $commit) | Where-Object { $_ -cin $releasePaths })
     if (!$members.Count) { throw 'The release commit has no distribution files.' }
     & $git -C $root archive --format=zip "--output=$sourceZip" $commit -- @members

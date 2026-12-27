@@ -78,31 +78,39 @@
     let previous = -Infinity;
     const entry = data.waypoints[0]?.beat;
     const points = data.waypoints.map((waypoint) => {
-      if (!waypoint || !Number.isFinite(waypoint.beat) || Math.abs(waypoint.beat) > 1000000 || waypoint.beat <= previous ||
-          !Number.isFinite(waypoint.beat - entry)) throw new Error('beat');
+      if (!waypoint || !Number.isFinite(waypoint.beat) || Math.abs(waypoint.beat) > 1000000 || waypoint.beat <= previous) {
+        throw new Error('beat');
+      }
       if (!Array.isArray(waypoint.position) || waypoint.position.length !== 3 ||
           !waypoint.position.every(Number.isFinite)) throw new Error('position');
       previous = waypoint.beat;
-      return { beat: waypoint.beat - entry, position: [...waypoint.position] };
+      return { beat: waypoint.beat, position: [...waypoint.position] };
     });
     return { radius: data.radius, entry, points };
   }
 
   function pathToJson(runner) {
-    return {
-      radius: runner.radius,
-      waypoints: runner.points.map(({ beat, position }) => ({ beat: runner.entry + beat, position })),
-    };
+    return { radius: runner.radius, waypoints: runner.points };
+  }
+
+  function shiftPath(runner, entry) {
+    if (entry === runner.entry) return runner;
+    const points = runner.points.map((point) => ({ ...point, beat: entry + (point.beat - runner.entry) }));
+    return { ...runner, entry, points };
+  }
+
+  function endBeat(runner) {
+    return runner.points[runner.points.length - 1].beat;
   }
 
   function duration(runner) {
-    return runner.points[runner.points.length - 1].beat;
+    return endBeat(runner) - runner.entry;
   }
 
   function pointAt(runner, beat) {
     const points = runner.points;
-    if (beat <= 0) return points[0].position;
-    if (beat >= duration(runner)) return points[points.length - 1].position;
+    if (beat <= runner.entry) return points[0].position;
+    if (beat >= endBeat(runner)) return points[points.length - 1].position;
     let left = 0;
     let right = points.length - 1;
     while (right - left > 1) {
@@ -143,13 +151,14 @@
   }
 
   function pathSampleTimes(runner, intervals, knots = runner.points.length) {
-    const end = duration(runner);
-    const times = new Set([0, end]);
+    const start = runner.entry;
+    const end = endBeat(runner);
+    const times = new Set([start, end]);
     for (let i = 1; i < knots - 1; i += 1) {
       const index = Math.round(i * (runner.points.length - 1) / (knots - 1));
       times.add(runner.points[index].beat);
     }
-    for (let i = 1; i < intervals; i += 1) times.add(end * (i / intervals));
+    for (let i = 1; i < intervals; i += 1) times.add(mix(start, end, i / intervals));
     return Array.from(times).sort((a, b) => a - b);
   }
 
@@ -157,7 +166,7 @@
   function* phaseProbe(score, runner, entry, times, sample) {
     let result = { gap: Infinity, beat: entry, key: null };
     for (const time of times) {
-      const beat = entry + time;
+      const beat = entry === runner.entry ? time : entry + (time - runner.entry);
       const beads = sample(score, beat);
       const { gap, bead } = closestGap(beads, pointAt(runner, time), runner.radius);
       if (gap < result.gap) result = { gap, beat, key: bead.key };
@@ -168,7 +177,7 @@
 
   root.UtsuroiSpatial = Object.freeze({
     clamp, wrap, mix, extent, homeCamera, projector, sameKey, pick,
-    createRunner, pathFromJson, pathToJson, duration, pointAt, closestGap,
+    createRunner, pathFromJson, pathToJson, shiftPath, endBeat, duration, pointAt, closestGap,
     samplingPlan, pathSampleTimes, phaseProbe,
   });
   if (typeof module !== 'undefined') module.exports = root.UtsuroiSpatial;

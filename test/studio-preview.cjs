@@ -14,20 +14,30 @@ test('runner path edits use relative beats and export absolute CLI beats', () =>
   const runner = spatial.pathFromJson(json);
   assert.deepEqual(spatial.pathToJson(runner), json);
   assert.equal(spatial.duration(runner), 8);
-  assert.deepEqual(spatial.pointAt(runner, 1), [-2, 2, 3]);
-  assert.deepEqual(spatial.pointAt(runner, 5), [2, 4, 4]);
-  assert.deepEqual(spatial.pathSampleTimes(runner, 3), [0, 2, 8 / 3, 16 / 3, 8]);
-  assert.deepEqual(spatial.pathToJson({ ...runner, entry: 2 }).waypoints.map(({ beat }) => beat), [2, 4, 10]);
+  assert.deepEqual(spatial.pointAt(runner, -2), [-2, 2, 3]);
+  assert.deepEqual(spatial.pointAt(runner, 2), [2, 4, 4]);
+  assert.deepEqual(spatial.pathSampleTimes(runner, 3), [-3, -1, -3 + 8 * (1 / 3), -3 + 8 * (2 / 3), 5]);
+  assert.deepEqual(spatial.pathToJson(spatial.shiftPath(runner, 2)).waypoints.map(({ beat }) => beat), [2, 4, 10]);
 });
 
 test('stationary paths and times at the CLI limit validate', () => {
   const json = { radius: 0, waypoints: [{ beat: 1000000, position: [1, 2, 3] }] };
   const runner = spatial.pathFromJson(json);
   assert.deepEqual(spatial.pathToJson(runner), json);
-  assert.deepEqual(spatial.pathSampleTimes(runner, 24), [0]);
+  assert.deepEqual(spatial.pathSampleTimes(runner, 24), [1000000]);
   assert.throws(() => spatial.pathFromJson({ ...json, radius: -1 }), /radius/);
   assert.throws(() => spatial.pathFromJson({ ...json, waypoints: [...json.waypoints, ...json.waypoints] }), /beat/);
   assert.throws(() => spatial.pathFromJson({ ...json, waypoints: [{ ...json.waypoints[0], beat: 1000001 }] }), /beat/);
+});
+
+test('absolute path times retain close waypoint pairs far from entry', () => {
+  const json = {
+    radius: 0,
+    waypoints: [-1000000, 0, 1e-12, 1].map((beat, index) => ({ beat, position: [index, 0, 0] })),
+  };
+  const runner = spatial.pathFromJson(json);
+  assert.deepEqual(spatial.pathToJson(runner), json);
+  assert.deepEqual(spatial.pointAt(runner, 0.5e-12), [1.5, 0, 0]);
 });
 
 test('phase preview applies the entry beat and both physical radii', () => {

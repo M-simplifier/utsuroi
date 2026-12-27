@@ -60,6 +60,7 @@ for(const [a,b,label] of bands){
 }
 function setPhase(p){
   phase=p;$('#phase').value=p;dive.dirty=true;
+  $('#edit-dive').href='studio/index.html?study=dive&lang='+(ja?'ja':'en')+'&entry='+phase;
   const labels=bands.filter(([a,b])=>p>=a&&p<=b).map(row=>row[2]);
   const label=labels.includes('Unresolved')?'Unresolved':labels[0];
   const out=$('#result');out.className=label;

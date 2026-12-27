@@ -31,10 +31,19 @@
   if (!Engine || !S || !Render || !strings) { fail('noSampler'); return; }
   if (!$('scene').getContext('2d')) { fail('noCanvas'); return; }
 
-  const initialForm = formNames.includes(query.get('form')) ? query.get('form') : 'helix';
+  const dive = query.get('study') === 'dive';
+  const initialForm = dive ? 'bloom' : formNames.includes(query.get('form')) ? query.get('form') : 'helix';
   const initialScore = Engine.preset(initialForm);
   const presets = new Map(formNames.map((name) => [name, Engine.preset(name)]));
   let model = { score: initialScore, reference: initialScore, runner: S.createRunner(initialScore), runnerEdited: false };
+  if (dive) {
+    const requested = Number(query.get('entry') ?? '0.28');
+    const entry = requested >= 0 && requested <= 1 ? requested : 0.28;
+    model.runner = S.pathFromJson({radius:.47,waypoints:[
+      {beat:entry, position:[3.65,4,.1]}, {beat:entry+1.5, position:[3.65,-4,.1]}
+    ]});
+    model.runnerEdited = true;
+  }
   const view = {
     beat: 0, playing: !matchMedia('(prefers-reduced-motion: reduce)').matches,
     mode: 'loop', speed: 1, camera: S.homeCamera(initialForm),
@@ -103,7 +112,7 @@
   }
 
   function timelineWindow() {
-    if (view.mode === 'run') return [model.runner.entry, model.runner.entry + S.duration(model.runner)];
+    if (view.mode === 'run') return [model.runner.entry, S.endBeat(model.runner)];
     return [0, model.score.period];
   }
 
@@ -184,17 +193,17 @@
     if (editSource === event.currentTarget) editSource = null;
   }
 
-  function commit(next, source = null) {
+  function commit(next, source = null, pathChanged = true) {
     if (!source || editSource !== source) {
       past.push(model);
       if (past.length > 64) past.shift();
     }
     editSource = source;
     future.length = 0;
-    useModel(next);
+    useModel(next, pathChanged);
   }
 
-  function useModel(next) {
+  function useModel(next, pathChanged = true) {
     const old = model;
     model = next;
     if (old.score.form !== next.score.form) view.camera = S.homeCamera(next.score.form);
@@ -208,8 +217,8 @@
         view.beat = S.wrap(view.beat, next.score.period);
       }
       if (old.runner.points.length !== next.runner.points.length) buildWaypoints();
-      if (old.score !== next.score || old.runner.points !== next.runner.points || old.runner.radius !== next.runner.radius) queueScan();
-      if (old.runner.entry !== next.runner.entry) queueEntry();
+      if (old.score !== next.score || (pathChanged && old.runner !== next.runner)) queueScan();
+      else if (old.runner.entry !== next.runner.entry) queueEntry();
     }
     syncControls();
     mark();
@@ -356,28 +365,29 @@
     commit({ ...model, score });
   }
 
-  function setRunner(runner, source = null) {
+  function setRunner(runner, source = null, pathChanged = true) {
     try { S.pathFromJson(S.pathToJson(runner)); }
     catch { setStatus('invalidPath', {}, 'error'); return false; }
-    commit({ ...model, runner, runnerEdited: true }, source);
+    commit({ ...model, runner, runnerEdited: true }, source, pathChanged);
     return true;
   }
 
   function setEntry(entry, source) {
-    return entry === model.runner.entry || setRunner({ ...model.runner, entry }, source);
+    return entry === model.runner.entry || setRunner(S.shiftPath(model.runner, entry), source, false);
   }
 
   function setDuration(newDuration, source) {
     const oldDuration = S.duration(model.runner);
     if (oldDuration <= 0 || newDuration <= 0) return false;
-    const points = model.runner.points.map((point) => ({ ...point, beat: point.beat * (newDuration / oldDuration) }));
+    const { entry } = model.runner;
+    const points = model.runner.points.map((point) => ({ ...point, beat: entry + (point.beat - entry) * (newDuration / oldDuration) }));
     return setRunner({ ...model.runner, points }, source);
   }
 
   function setWaypoint(index, field, value, source) {
     const points = model.runner.points.slice();
     const current = points[index];
-    if (field === 'beat') points[index] = { ...current, beat: value };
+    if (field === 'beat') points[index] = { ...current, beat: model.runner.entry + value };
     else points[index] = { ...current, position: current.position.map((n, coordinate) => coordinate === field ? value : n) };
     return setRunner({ ...model.runner, points }, source);
   }
@@ -411,7 +421,7 @@
       }
       const grid = document.createElement('div');
       grid.className = 'waypoint-grid';
-      waypointInputs.push(addNumber(grid, `point-${index}-beat`, 'waypointBeat', () => model.runner.points[index].beat,
+      waypointInputs.push(addNumber(grid, `point-${index}-beat`, 'waypointBeat', () => model.runner.points[index].beat - model.runner.entry,
         (value, input) => setWaypoint(index, 'beat', value, input), { min: 0, unit: 'beatShort', disabled: () => index === 0 }));
       ['X', 'Y', 'Z'].forEach((ax, component) => {
         waypointInputs.push(addNumber(grid, `point-${index}-${ax}`, ax, () => model.runner.points[index].position[component],
@@ -426,7 +436,13 @@
   function addWaypoint() {
     const points = model.runner.points.slice();
     if (points.length === 1) {
-      points.push({ beat: model.score.period / 4, position: [...points[0].position] });
+      const size = model.score.period / 4;
+      const beat = model.runner.entry + size;
+      if (beat <= 1000000) points.push({ beat, position: [...points[0].position] });
+      else {
+        const entry = model.runner.entry - size;
+        points.unshift({ beat: entry, position: [...points[0].position] });
+      }
     } else {
       let longest = 1;
       for (let index = 2; index < points.length; index += 1) {
@@ -435,7 +451,7 @@
       const midpoint = (points[longest - 1].beat + points[longest].beat) / 2;
       points.splice(longest, 0, { beat: midpoint, position: S.pointAt(model.runner, midpoint) });
     }
-    setRunner({ ...model.runner, points });
+    setRunner({ ...model.runner, entry: points[0].beat, points });
   }
 
   function createFields() {
@@ -575,8 +591,8 @@
     const { score, reference, runner } = model;
     let runnerPosition = null;
     if (view.runner) {
-      const elapsed = view.mode === 'run' ? view.beat - runner.entry : S.wrap(view.beat - runner.entry, score.period);
-      if (elapsed >= 0 && elapsed <= S.duration(runner)) runnerPosition = S.pointAt(runner, elapsed);
+      const beat = view.mode === 'run' ? view.beat : runner.entry + S.wrap(view.beat - runner.entry, score.period);
+      if (beat >= runner.entry && beat <= S.endBeat(runner)) runnerPosition = S.pointAt(runner, beat);
     }
     return {
       ...view, score, reference: view.compare ? reference : null,
@@ -926,6 +942,11 @@
   bindCamera();
   bindKeys();
   applyTranslations();
+  if (dive) {
+    openTab('runner');
+    view.camera = {yaw:.56,pitch:.27,zoom:1.23};
+    seek(model.runner.entry+.75);
+  }
 
   const resize = new ResizeObserver(() => {
     for (const button of $$('.preset')) Render.thumbnail(button.querySelector('canvas'), presets.get(button.dataset.form));

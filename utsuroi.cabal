@@ -13,6 +13,8 @@ homepage: https://m-simplifier.github.io/utsuroi/
 bug-reports: https://github.com/M-simplifier/utsuroi/issues
 extra-source-files:
   README.md
+  README.ja.md
+  cabal.project
   CONTRIBUTING.md
   docs/*.md
   examples/*.hs
