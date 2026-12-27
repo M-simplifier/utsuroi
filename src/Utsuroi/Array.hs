@@ -2,7 +2,7 @@
 -- endpoints for a rail, or choose a pitch from the covered cross-section.
 module Utsuroi.Array
   ( Formation, line, curtain, fan, arrange, move, sampleArray
-  , count, arraySpeedBound, arrayAccelerationBound, maxPitch
+  , count, arraySpeedBound, arrayAccelerationBound, maxPitch, localBeads, placement
   ) where
 
 import Data.List (sortOn)
@@ -95,11 +95,17 @@ arraySpeedBound, arrayAccelerationBound :: Formation -> Double
 arraySpeedBound (Formation _ r _ v _ w _) = norm v + r * abs w
 arrayAccelerationBound (Formation _ r _ _ _ w _) = r*w*w
 
-sampleArray :: Formation -> Beat -> [Bead]
-sampleArray (Formation _ _ p v axis w bs) t
-  | not (abs t <= 1e6) = []
-  | w == 0 = [b {center=add home (center b),velocity=v} | b <- bs]
-  | otherwise = map spin bs
+-- | Stationary points relative to the moving pivot.
+localBeads :: Formation -> [Bead]
+localBeads (Formation _ _ _ _ _ _ bs) = bs
+
+-- | Lift any stationary local point into the formation. The resulting
+-- velocity belongs to the rigid motion. Share this function for a batch.
+placement :: Formation -> Beat -> Maybe (Bead -> Bead)
+placement (Formation _ _ p v axis w _) t
+  | not (abs t <= 1e6) = Nothing
+  | w == 0 = Just (\b -> b {center=add home (center b),velocity=v})
+  | otherwise = Just spin
   where
     home = add p (scale t v)
     c = cos (t*w)
@@ -108,3 +114,8 @@ sampleArray (Formation _ _ p v axis w bs) t
       let x = center b
           q = add (scale c x) (add (scale s (cross axis x)) (scale ((1-c)*dot axis x) axis))
       in b {center=add home q, velocity=add v (scale w (cross axis q))}
+
+sampleArray :: Formation -> Beat -> [Bead]
+sampleArray f@(Formation _ _ p v _ w bs) t
+  | w == 0 && p == zero && v == zero && abs t <= 1e6 = bs
+  | otherwise = maybe [] (\apply -> map apply (localBeads f)) (placement f t)

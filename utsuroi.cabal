@@ -62,6 +62,7 @@ library
   exposed-modules:
     Utsuroi
     Utsuroi.Cue
+    Utsuroi.Contact
     Utsuroi.Signal
     Utsuroi.Trace
     Utsuroi.Layer
@@ -73,7 +74,7 @@ library
     Utsuroi.Clock
     Utsuroi.Geometry
     Utsuroi.Json
-  other-modules: Utsuroi.Json.Value
+  other-modules: Utsuroi.Json.Value Utsuroi.Spatial
 
 executable utsuroi
   import: checked
@@ -94,6 +95,13 @@ test-suite score
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: ScoreMain.hs
+  build-depends: utsuroi
+
+test-suite contact
+  import: checked
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: ContactMain.hs
   build-depends: utsuroi
 
 test-suite clearance
