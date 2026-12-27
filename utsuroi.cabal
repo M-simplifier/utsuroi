@@ -30,6 +30,9 @@ library
   exposed-modules:
     Utsuroi
     Utsuroi.Cue
+    Utsuroi.Signal
+    Utsuroi.Trace
+    Utsuroi.Layer
 
 test-suite score
   import: checked
