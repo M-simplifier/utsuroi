@@ -1,8 +1,9 @@
 -- | Scalar building blocks for CPU numbers and typed shader expressions.
--- The only branching here is provided by 'Ops'. In strict shader languages
--- both branches may run, so divisors are safe even for a hard edge.
+-- In strict shader languages both branches may run. General ramps protect
+-- their divisors. The Positive variants assume a known positive width.
 module Utsuroi.Signal
   ( Ops(..), cpu, mix, rgbMix, ramp, smooth, smoothSlope, window, cycleAt
+  , rampPositive, smoothPositive, smoothSlopePositive, cycleAtPositive, envelopePositive
   , envelope, decay, pulse, wave, angleAt, sinAt, cosAt, orbit2, scatter, fractal, ring
   ) where
 
@@ -43,6 +44,34 @@ smooth o lo hi x = let t = ramp o lo hi x in t*t*(3-2*t)
 -- | First derivative, defined as zero at a hard edge.
 smoothSlope :: Fractional a => Ops a -> a -> a -> a -> a
 smoothSlope o lo hi x = let t = ramp o lo hi x in 6*t*(1-t) / positive o (hi-lo)
+
+-- | Rising ramp for a known finite positive width @hi - lo@.
+-- Generates no 'chooseLT' nodes, even when applied to symbolic values.
+rampPositive :: Fractional a => Ops a -> a -> a -> a -> a
+rampPositive o lo hi x = saturate o ((x-lo)/(hi-lo))
+{-# INLINE rampPositive #-}
+
+-- | As 'smooth', assuming @lo < hi@ in the target precision.
+smoothPositive :: Fractional a => Ops a -> a -> a -> a -> a
+smoothPositive o lo hi x = let t = rampPositive o lo hi x in t*t*(3-2*t)
+{-# INLINE smoothPositive #-}
+
+-- | As 'smoothSlope', assuming @lo < hi@ in the target precision.
+smoothSlopePositive :: Fractional a => Ops a -> a -> a -> a -> a
+smoothSlopePositive o lo hi x = let t = rampPositive o lo hi x in 6*t*(1-t)/(hi-lo)
+{-# INLINE smoothSlopePositive #-}
+
+-- | As 'cycleAt', assuming a finite positive period.
+cycleAtPositive :: Fractional a => Ops a -> a -> a -> a -> a
+cycleAtPositive o period offset t = fract o ((t-offset)/period)
+{-# INLINE cycleAtPositive #-}
+
+-- | The smooth edges alone enforce the time window when both widths
+-- are strictly positive after rounding the endpoint expressions.
+envelopePositive :: Fractional a => Ops a -> a -> a -> a -> a -> a -> a
+envelopePositive o start attack release end t =
+  smoothPositive o start (start+attack) t * (1-smoothPositive o (end-release) end t)
+{-# INLINE envelopePositive #-}
 
 window :: Num a => Ops a -> a -> a -> a -> a
 window o start end t = chooseLT o t start 0 (chooseLT o t end 1 0)

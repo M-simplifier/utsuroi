@@ -18,6 +18,13 @@ main = do
   expect "no cancellation of angular speed" (angleAt 0.000001 1000 (1000000::Float) == 1001)
   expect "smooth" (smooth ops 0 1 0.5 == 0.5 && smoothSlope ops 0 1 0.5 == 1.5)
   expect "overlap" (envelope ops 0 1 1 1 0.5 == 0.25)
+  let branchless = ops { chooseLT = \_ _ _ _ -> error "unexpected dynamic branch" }
+  forM_ [-3,0,0.125,0.5,0.75,1,1.125,2,3] $ \t -> do
+    expect "positive ramp" (rampPositive branchless 0 1 t == ramp ops 0 1 t)
+    expect "positive smooth" (smoothPositive branchless 0 1 t == smooth ops 0 1 t)
+    expect "positive slope" (smoothSlopePositive branchless 0 1 t == smoothSlope ops 0 1 t)
+    expect "positive cycle" (cycleAtPositive branchless 1 0.5 t == cycleAt ops 1 0.5 t)
+    expect "positive envelope" (envelopePositive branchless 0 1 1 1 t == envelope ops 0 1 1 1 t)
   forM_ [0,0.125,0.37,2.5::Double] $ \dt ->
     forM_ [-1,0,0.125,0.5,1,3,7,12.25,35] $ \time -> do
       let ps = burst 2 18 dt 1.5 time
