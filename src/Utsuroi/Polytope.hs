@@ -2,7 +2,7 @@
 -- The 600 vertex numbers are stable under rotation and clipping.
 -- A section cuts the balls at the vertices, not the solid's polygonal faces.
 module Utsuroi.Polytope
-  ( Spin(..), Section(..), vertex120, slice120, foldSlice120
+  ( Spin(..), Section(..), vertex120, slice120, foldSlice120, foldChords120
   ) where
 
 import Data.Array (Array, (!), listArray)
@@ -138,3 +138,33 @@ walk start stop step emit seed spin4 r mid width
                      else go next acc
         in go start seed
 {-# INLINE walk #-}
+
+-- | Match endpoint samples by vertex ID for one simulation step.
+-- Supply the two spins, W centre and positive half-width. The callback
+-- receives the accumulator, ID, start XYZ and W, then end XYZ and W.
+-- Both endpoints are /unclipped/ and at unit scale. Attach the appropriate
+-- translation and spatial scale to each before clipping the motion.
+--
+-- Only chords entering the open W window are visited. This includes
+-- through-crossings where neither endpoint appears in 'slice120'.
+-- This is a broad phase for linear interpolation, not an intersection
+-- test against a particular body or a bound on a curved rotation.
+foldChords120 :: (a -> Int -> V3 -> Double -> V3 -> Double -> a) -> a
+              -> Spin -> Spin -> Double -> Double -> a
+foldChords120 emit seed from to mid width
+  | not (finite mid && finite width && width > 0) = seed
+  | Just a <- prepare from, Just b <- prepare to =
+      let go !i !acc
+            | i == 600 = acc
+            | otherwise =
+                let p = vertices ! i
+                    Four x y z w = rotate a p
+                    Four u v h k = rotate b p
+                    lo = min w k - mid
+                    hi = max w k - mid
+                in if lo < width && hi > negate width
+                   then go (i+1) (emit acc i (V3 x y z) w (V3 u v h) k)
+                   else go (i+1) acc
+      in go 0 seed
+  | otherwise = seed
+{-# INLINE foldChords120 #-}

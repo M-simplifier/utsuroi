@@ -1,6 +1,6 @@
 cabal-version: 3.0
 name: utsuroi
-version: 0.2.0.0
+version: 0.2.1.0
 synopsis: Compose motion, light and the spaces between them
 description: A pure Haskell toolkit for composing and inspecting time-varying three-dimensional effects.
 category: Game, Graphics
@@ -91,6 +91,13 @@ executable silk
   import: checked
   hs-source-dirs: examples
   main-is: Silk.hs
+  build-depends: utsuroi
+
+test-suite polytope
+  import: checked
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: PolytopeMain.hs
   build-depends: utsuroi
 
 test-suite score

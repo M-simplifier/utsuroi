@@ -60,6 +60,7 @@ The score is right-handed, Y up, in metres and beats. The fourth petal is strand
 | --- | --- |
 | Render a timed effect or fit a line of cores across a gap | [Cues, formations, signals, trails and layers](docs/runtime.md) |
 | Check a moving sphere across a loop boundary | [Swept contact and the five-frame spatial index](docs/contact.md) |
+| Turn a cloud of 600 points through a fourth dimension | [A slice of the 120-cell](docs/polytope.md) |
 | Move sparks through a vortex and sample its vorticity | [Incompressible flow](docs/flow.md) |
 | Carry a glow on a fin, release it into a current, or branch into sparks | [Motion and release](docs/phenomena.md) |
 | Orient a ribbon on a moving curve or take a surface normal | [Differentiable geometry and Silk](docs/geometry.md) |
