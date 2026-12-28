@@ -63,4 +63,6 @@ Pass the draw in a `GameIO.Graphics.Frame` or render pass. For a live scene, kee
 
 Use `shaderOps` from `Utsuroi.HGIO.Signal` wherever an `Utsuroi.Signal` formula runs in an HGIO vertex or fragment shader. The same formula can use `Utsuroi.Signal.cpu` for a numeric result in Haskell. Heliotrope's glow and line falloffs use `Signal.smooth shaderOps` to evaluate the curve per fragment on the GPU. The shader binding provides `saturate`, `fract` and a less-than branch. Evaluate shader derivatives outside a branch that varies per pixel.
 
+For [thin strokes and iridescent glass](optics.md), pass `selectOps` from the same module. It uses `S.choose` so both sides are evaluated. Keep `S.fwidth` in uniform control flow. The adapter test compares stroke coverage and colour as well as the original signals.
+
 Run `cabal test shader-signal --test-show-details=direct` from `integrations/hgio` to compare the HGIO CPU evaluator and a Vulkan readback with the reference scalar operations. The Vulkan comparison allows for RGBA8 quantization.
